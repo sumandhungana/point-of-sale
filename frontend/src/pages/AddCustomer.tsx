@@ -97,6 +97,7 @@ export const AddCustomer = () => {
 
         try {
             await createCustomer(formData);
+            window.dispatchEvent(new CustomEvent('customerUpdated'));
             setAlertMessage('Customer added successfully!');
             setAlertType('success');
             setShowAlert(true);

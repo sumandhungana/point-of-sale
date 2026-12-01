@@ -2,7 +2,12 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
 import { toast } from 'react-toastify';
-import { fetchRental, RentalItemDto } from '@/features/services/rentalItemService';
+import {
+  fetchRental,
+  addRental,
+  deleteRental,
+  RentalItemDto,
+} from '@/features/services/rentalItemService';
 import {
   getRentalPayments,
   fetchRentalPaymentsApi,
@@ -12,14 +17,31 @@ import {
   RentalPaymentTransaction,
   RentalPaymentSummary,
 } from '@/features/services/rentalPaymentService';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { usePermission } from '@/core/rbac/usePermission';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import '@/styles/RentalStatement.css';
 
+const toInputDate = (val?: string | null): string => {
+  if (!val) return '';
+  const raw = String(val).split('T')[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const RentalStatement: React.FC = () => {
   const { hasPermission } = usePermission();
-  const { formatCurrency, formatDate, currencySymbol } = useAppSettings();
+  const { formatCurrency, formatDate, formatTime, settings } = useAppSettings();
+  const currencySymbol = settings.currency || 'Rs.';
+
   const canPayRental = hasPermission('rental:payment');
+  const canEditRental =
+    hasPermission('rental:update') ||
+    hasPermission('rental:add') ||
+    hasPermission('rental:create');
+  const canDeleteRental = hasPermission('rental:delete');
 
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -45,9 +67,25 @@ export const RentalStatement: React.FC = () => {
     isFullyPaid: false,
   });
 
-  // Modal States
+  // Payment Modals
   const [showGaveModal, setShowGaveModal] = useState<boolean>(false);
   const [showReceivedModal, setShowReceivedModal] = useState<boolean>(false);
+
+  // Edit Item Modal (triggered by clicking middle item name / icon)
+  const [showEditModal, setShowEditModal] = useState<boolean>(false);
+  const [isSavingEdit, setIsSavingEdit] = useState<boolean>(false);
+  const [isDeletingItem, setIsDeletingItem] = useState<boolean>(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<boolean>(false);
+  const [editForm, setEditForm] = useState({
+    rentalItemName: '',
+    phoneNumber: '',
+    address: '',
+    rentalAmount: '',
+    rentalPeriod: 'Daily',
+    startDate: '',
+    endDate: '',
+    remarks: '',
+  });
 
   // Payment Form States
   const [paymentAmount, setPaymentAmount] = useState<string>('');
@@ -64,28 +102,43 @@ export const RentalStatement: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [modeFilter, setModeFilter] = useState<string>('ALL');
 
-  // Refresh payments and balances from backend API (with instant cache fallback)
-  const refreshTransactions = useCallback(async (forceRefresh = false) => {
-    if (!rentalId) return;
+  // Escape key closes open modals
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showDeleteConfirm) return;
+        if (showEditModal) setShowEditModal(false);
+        if (showGaveModal) setShowGaveModal(false);
+        if (showReceivedModal) setShowReceivedModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showEditModal, showGaveModal, showReceivedModal, showDeleteConfirm]);
 
-    // 1. Immediately populate from local cache if present
-    const cached = getRentalPayments(rentalId);
-    if (cached && cached.length > 0) {
-      setPayments(cached);
-      const rentalAmount = rentalItem?.rentalAmount || 0;
-      setSummary(getRentalSummary(rentalId, rentalAmount, cached));
-    }
+  const refreshTransactions = useCallback(
+    async (forceRefresh = false, overrideRentalAmount?: number) => {
+      if (!rentalId) return;
 
-    // 2. Fetch payment data from the shared backend payments table
-    try {
-      const freshPayments = await fetchRentalPaymentsApi(rentalId, forceRefresh);
-      setPayments(freshPayments);
-      const rentalAmount = rentalItem?.rentalAmount || 0;
-      setSummary(getRentalSummary(rentalId, rentalAmount, freshPayments));
-    } catch (err) {
-      console.error('Failed to load rental payments from backend API:', err);
-    }
-  }, [rentalId, rentalItem?.rentalAmount]);
+      const effectiveRentalAmount =
+        overrideRentalAmount !== undefined ? overrideRentalAmount : rentalItem?.rentalAmount || 0;
+
+      const cached = getRentalPayments(rentalId);
+      if (cached && cached.length > 0) {
+        setPayments(cached);
+        setSummary(getRentalSummary(rentalId, effectiveRentalAmount, cached));
+      }
+
+      try {
+        const freshPayments = await fetchRentalPaymentsApi(rentalId, forceRefresh);
+        setPayments(freshPayments);
+        setSummary(getRentalSummary(rentalId, effectiveRentalAmount, freshPayments));
+      } catch (err) {
+        console.error('Failed to load rental payments from backend API:', err);
+      }
+    },
+    [rentalId, rentalItem?.rentalAmount]
+  );
 
   useEffect(() => {
     let isCancelled = false;
@@ -93,12 +146,11 @@ export const RentalStatement: React.FC = () => {
     const initData = async () => {
       let currentItem = rentalItem;
 
-      // 1. Fetch item info only if not already loaded in state
       if (!currentItem || currentItem.id !== rentalId) {
         setLoading(true);
         setError(null);
         try {
-          const items = await fetchRental();
+          const items = await fetchRental(true);
           if (isCancelled) return;
           const found = (items || []).find((item) => Number(item.id) === rentalId);
           if (found) {
@@ -116,13 +168,11 @@ export const RentalStatement: React.FC = () => {
         }
       }
 
-      // 2. Fetch payments once for this rental ID
       if (rentalId && !isCancelled) {
-        // Fast populate from local cache if available
         const cached = getRentalPayments(rentalId);
+        const amt = currentItem?.rentalAmount || 0;
         if (cached && cached.length > 0) {
           setPayments(cached);
-          const amt = currentItem?.rentalAmount || 0;
           setSummary(getRentalSummary(rentalId, amt, cached));
         }
 
@@ -130,7 +180,6 @@ export const RentalStatement: React.FC = () => {
           const freshPayments = await fetchRentalPaymentsApi(rentalId);
           if (isCancelled) return;
           setPayments(freshPayments);
-          const amt = currentItem?.rentalAmount || 0;
           setSummary(getRentalSummary(rentalId, amt, freshPayments));
         } catch (err) {
           console.error('Failed to load rental payments:', err);
@@ -138,30 +187,135 @@ export const RentalStatement: React.FC = () => {
       }
     };
 
-    initData();
+    void initData();
 
     return () => {
       isCancelled = true;
     };
   }, [rentalId]);
 
-  // Calculate rental status
-  const getRentalStatus = (item: RentalItemDto | null): string => {
-    if (!item) return 'Unknown';
-    if (summary.isFullyPaid) return 'Settled';
-
-    const currentDate = new Date();
-    const endDate = new Date(item.endDate);
-    const startDate = new Date(item.startDate);
-
-    if (currentDate > endDate) return 'Completed';
-    if (currentDate < startDate) return 'Not Started';
-    return 'In Progress';
+  const handleOpenEditModal = () => {
+    if (!rentalItem) return;
+    setEditForm({
+      rentalItemName: rentalItem.rentalItemName || '',
+      phoneNumber: rentalItem.phoneNumber || '',
+      address: rentalItem.address || '',
+      rentalAmount:
+        rentalItem.rentalAmount !== undefined && rentalItem.rentalAmount !== null
+          ? String(rentalItem.rentalAmount)
+          : '',
+      rentalPeriod: rentalItem.rentalPeriod || 'Daily',
+      startDate: toInputDate(rentalItem.startDate),
+      endDate: toInputDate(rentalItem.endDate),
+      remarks: rentalItem.remarks || '',
+    });
+    setShowEditModal(true);
   };
 
-  // Open modals with reset fields
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditRental || !rentalId) return;
+
+    if (!editForm.rentalItemName.trim()) {
+      toast.error('Rental item name is required');
+      return;
+    }
+    if (!editForm.phoneNumber.trim()) {
+      toast.error('Phone number is required');
+      return;
+    }
+    const parsedAmt = parseFloat(editForm.rentalAmount);
+    if (isNaN(parsedAmt) || parsedAmt <= 0) {
+      toast.error('Rental amount must be greater than 0');
+      return;
+    }
+    if (!editForm.startDate || !editForm.endDate) {
+      toast.error('Start and end dates are required');
+      return;
+    }
+    if (editForm.endDate < editForm.startDate) {
+      toast.error('End date cannot be before start date');
+      return;
+    }
+
+    setIsSavingEdit(true);
+    try {
+      const startIso = `${editForm.startDate}T00:00:00`;
+      const endIso = `${editForm.endDate}T23:59:59`;
+
+      await addRental(
+        {
+          rentalItemName: editForm.rentalItemName.trim(),
+          phoneNumber: editForm.phoneNumber.trim(),
+          address: editForm.address.trim(),
+          rentalAmount: parsedAmt,
+          rentalPeriod: editForm.rentalPeriod,
+          startDate: startIso,
+          endDate: endIso,
+          remarks: editForm.remarks.trim(),
+        },
+        true,
+        rentalId
+      );
+
+      // Re-fetch fresh list or apply updated object immediately
+      let updatedItem: RentalItemDto | null = null;
+      try {
+        const freshList = await fetchRental(true);
+        updatedItem = freshList.find((r) => Number(r.id) === rentalId) || null;
+      } catch {
+        // fallback below
+      }
+
+      const finalItem: RentalItemDto = updatedItem || {
+        ...(rentalItem as RentalItemDto),
+        id: rentalId,
+        rentalItemName: editForm.rentalItemName.trim(),
+        phoneNumber: editForm.phoneNumber.trim(),
+        address: editForm.address.trim(),
+        rentalAmount: parsedAmt,
+        rentalPeriod: editForm.rentalPeriod,
+        startDate: startIso,
+        endDate: endIso,
+        remarks: editForm.remarks.trim(),
+      };
+
+      setRentalItem(finalItem);
+      setSummary(getRentalSummary(rentalId, finalItem.rentalAmount || 0, payments));
+      window.dispatchEvent(
+        new CustomEvent('rentalUpdated', { detail: { rentalId, rentalItem: finalItem } })
+      );
+      toast.success('Rental item updated successfully');
+      setShowEditModal(false);
+    } catch (err: any) {
+      console.error('Error updating rental item:', err);
+      toast.error(err?.message || 'Failed to update rental item');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDeleteRental = async () => {
+    if (!rentalId) return;
+    setIsDeletingItem(true);
+    try {
+      await deleteRental(rentalId);
+      toast.success('Rental item deleted successfully');
+      window.dispatchEvent(
+        new CustomEvent('rentalUpdated', { detail: { rentalId, deleted: true } })
+      );
+      navigate('/rental-items', { replace: true });
+    } catch (err: any) {
+      console.error('Failed to delete rental item:', err);
+      toast.error(err?.message || 'Failed to delete rental item');
+    } finally {
+      setIsDeletingItem(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
   const handleOpenGaveModal = (prefillAmount?: number) => {
-    setPaymentAmount(prefillAmount !== undefined ? prefillAmount.toString() : '');
+    setPaymentAmount(prefillAmount !== undefined && prefillAmount > 0 ? prefillAmount.toString() : '');
     setPaymentMode('CASH');
     setPaymentDate(new Date().toISOString().substring(0, 10));
     setPaymentRef('');
@@ -178,7 +332,6 @@ export const RentalStatement: React.FC = () => {
     setShowReceivedModal(true);
   };
 
-  // Handle Recording Payment ("You Gave" or "You Received")
   const handleSavePayment = async (category: 'GIVEN' | 'RECEIVED') => {
     const amt = parseFloat(paymentAmount);
     if (isNaN(amt) || amt <= 0) {
@@ -204,16 +357,14 @@ export const RentalStatement: React.FC = () => {
 
       toast.success(
         category === 'GIVEN'
-          ? `Payment of ${formatCurrency(amt)} recorded successfully in payments table!`
-          : `Advance/Deposit of ${formatCurrency(amt)} recorded in payments table!`
+          ? `Payment of ${formatCurrency(amt)} recorded successfully!`
+          : `Advance/Deposit of ${formatCurrency(amt)} recorded successfully!`
       );
 
-      // Close modals
       setShowGaveModal(false);
       setShowReceivedModal(false);
 
-      // Refresh transactions from backend
-      await refreshTransactions();
+      await refreshTransactions(true);
     } catch (err) {
       console.error('Error saving payment:', err);
       toast.error('Failed to save payment record.');
@@ -222,64 +373,71 @@ export const RentalStatement: React.FC = () => {
     }
   };
 
-  // Delete payment
   const handleDeletePayment = (paymentId: string) => {
     if (window.confirm('Are you sure you want to delete this payment transaction?')) {
       const ok = deleteRentalPayment(rentalId, paymentId);
       if (ok) {
         toast.info('Payment transaction removed.');
-        refreshTransactions();
+        void refreshTransactions();
       } else {
         toast.error('Failed to delete payment transaction.');
       }
     }
   };
 
-  // Filter transactions
+  const handleCall = () => {
+    if (rentalItem?.phoneNumber) {
+      window.location.href = `tel:${rentalItem.phoneNumber}`;
+    } else {
+      toast.info('No phone number available for this rental item.');
+    }
+  };
+
   const filteredPayments = useMemo(() => {
-    return payments.filter((tx) => {
-      // Category filter
-      if (categoryFilter !== 'ALL' && tx.paymentCategory !== categoryFilter) {
-        return false;
-      }
-      // Mode filter
-      if (modeFilter !== 'ALL' && tx.paymentType !== modeFilter) {
-        return false;
-      }
-      // Search
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesRemarks = (tx.remarks || '').toLowerCase().includes(q);
-        const matchesRef = (tx.referenceNo || '').toLowerCase().includes(q);
-        const matchesAmount = tx.amount.toString().includes(q);
-        return matchesRemarks || matchesRef || matchesAmount;
-      }
-      return true;
-    });
+    return payments
+      .filter((tx) => {
+        if (categoryFilter !== 'ALL' && tx.paymentCategory !== categoryFilter) {
+          return false;
+        }
+        if (modeFilter !== 'ALL' && tx.paymentType !== modeFilter) {
+          return false;
+        }
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          const matchesRemarks = (tx.remarks || '').toLowerCase().includes(q);
+          const matchesRef = (tx.referenceNo || '').toLowerCase().includes(q);
+          const matchesAmount = tx.amount.toString().includes(q);
+          return matchesRemarks || matchesRef || matchesAmount;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const tA = new Date(a.date || a.createdAt || 0).getTime();
+        const tB = new Date(b.date || b.createdAt || 0).getTime();
+        return tB - tA;
+      });
   }, [payments, categoryFilter, modeFilter, searchQuery]);
 
-  const status = getRentalStatus(rentalItem);
-  const statusClass =
-    status === 'Settled'
-      ? 'settled'
-      : status === 'Completed'
-      ? 'completed'
-      : status === 'Not Started'
-      ? 'not-started'
-      : 'in-progress';
+  const paidPercentage =
+    summary.totalRentalAmount > 0
+      ? Math.min(100, Math.round((summary.netPaid / summary.totalRentalAmount) * 100))
+      : 0;
 
-  const paidPercentage = summary.totalRentalAmount > 0
-    ? Math.min(100, Math.round((summary.netPaid / summary.totalRentalAmount) * 100))
-    : 0;
+  const getPaymentModeIcon = (mode?: string) => {
+    const m = (mode || '').toUpperCase();
+    if (m === 'QR') return 'bi-qr-code';
+    if (m === 'CARD' || m === 'BANK') return 'bi-credit-card';
+    return 'bi-cash-coin';
+  };
 
   if (loading) {
     return (
       <div className="rental-statement-container">
         <Sidebar />
         <div className="rental-statement-main">
-          <div style={{ textAlign: 'center', padding: '4rem 1rem', color: '#64748b' }}>
-            <i className="bi bi-arrow-clockwise spin" style={{ fontSize: '2rem' }}></i>
-            <p style={{ marginTop: '1rem', fontWeight: 600 }}>Loading rental statement...</p>
+          <div className="rental-loading-box">
+            <i className="bi bi-arrow-clockwise spin" />
+            <span>Loading rental statement...</span>
           </div>
         </div>
       </div>
@@ -287,613 +445,765 @@ export const RentalStatement: React.FC = () => {
   }
 
   return (
-      <div className="rental-statement-container">
-        <Sidebar />
-        <div className="rental-statement-main">
-          {/* Top Navigation */}
-          <div className="rental-statement-top-nav">
-            <button
-              type="button"
-              className="rental-statement-back-btn"
-              onClick={() => navigate('/rental-items')}
-            >
-              <i className="bi bi-arrow-left"></i>
-              Back to Rental Items
-            </button>
-
-            <div className="rental-statement-header-actions">
-              <button
-                type="button"
-                className="rental-statement-action-btn"
-                onClick={() => window.print()}
-                title="Print Rental Statement"
-              >
-                <i className="bi bi-printer"></i>
-                Print Statement
-              </button>
-              {canPayRental && (
-                <button
-                  type="button"
-                  className="rental-statement-action-btn primary"
-                  onClick={() => handleOpenGaveModal(summary.remainingBalance)}
-                >
-                  <i className="bi bi-plus-circle"></i>
-                  Pay for Rental
-                </button>
-              )}
-            </div>
+    <div className="rental-statement-container">
+      <Sidebar />
+      <main className="rental-statement-main">
+        {error && (
+          <div className="alert alert-danger mb-3" role="alert">
+            <i className="bi bi-exclamation-triangle-fill me-2" />
+            {error}
           </div>
+        )}
 
-          {/* Error Banner */}
-          {error && (
-            <div className="alert alert-danger mb-4" role="alert">
-              <i className="bi bi-exclamation-triangle-fill me-2"></i>
-              {error}
-            </div>
-          )}
-
-          {rentalItem && (
-            <>
-              {/* Profile Card */}
-              <div className="rental-statement-profile-card">
-                <div className="rental-statement-profile-top">
-                  <div className="rental-statement-item-identity">
-                    <div className="rental-statement-icon-badge">
-                      <i className="bi bi-box-seam"></i>
-                    </div>
-                    <div className="rental-statement-title-wrap">
-                      <h1>{rentalItem.rentalItemName || 'Rental Item'}</h1>
-                      <div className="rental-statement-badge-row">
-                        <span className={`rental-status-pill ${statusClass}`}>
-                          <i className="bi bi-circle-fill" style={{ fontSize: '7px' }}></i>
-                          {status}
-                        </span>
-                        <span className="rental-statement-period-pill">
-                          <i className="bi bi-clock-history me-1"></i>
-                          Period: {rentalItem.rentalPeriod || 'Standard'}
-                        </span>
-                        <span className="rental-statement-period-pill">
-                          <i className="bi bi-hash me-1"></i>
-                          ID #{rentalItem.id}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Metadata Grid */}
-                <div className="rental-statement-meta-grid">
-                  <div className="rental-meta-cell">
-                    <i className="bi bi-telephone"></i>
-                    <div>
-                      <div className="meta-label">Phone Number</div>
-                      <div className="meta-value">
-                        {rentalItem.phoneNumber ? (
-                          <a
-                            href={`tel:${rentalItem.phoneNumber}`}
-                            className="meta-phone-link"
-                          >
-                            {rentalItem.phoneNumber}
-                          </a>
-                        ) : (
-                          'N/A'
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="rental-meta-cell">
-                    <i className="bi bi-geo-alt"></i>
-                    <div>
-                      <div className="meta-label">Address / Location</div>
-                      <div className="meta-value">{rentalItem.address || 'N/A'}</div>
-                    </div>
-                  </div>
-
-                  <div className="rental-meta-cell">
-                    <i className="bi bi-calendar-event"></i>
-                    <div>
-                      <div className="meta-label">Rental Duration</div>
-                      <div className="meta-value">
-                        {rentalItem.startDate
-                          ? new Date(rentalItem.startDate).toLocaleDateString()
-                          : 'N/A'}{' '}
-                        -{' '}
-                        {rentalItem.endDate
-                          ? new Date(rentalItem.endDate).toLocaleDateString()
-                          : 'N/A'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {rentalItem.remarks && (
-                    <div className="rental-meta-cell">
-                      <i className="bi bi-chat-left-quote"></i>
-                      <div>
-                        <div className="meta-label">Remarks / Note</div>
-                        <div className="meta-value">{rentalItem.remarks}</div>
-                      </div>
-                    </div>
-                  )}
+        {rentalItem && (
+          <>
+            {/* 1. Top Profile Card (Centered Editable Item Name & Phone like Staff Payment, Cross button on Right) */}
+            <div className="rental-top-profile-card">
+              <div className="rental-top-header-left">
+                <div className="rental-rate-chip" title="Configured rental amount">
+                  <i className="bi bi-wallet2" />
+                  <span>
+                    {rentalItem.rentalPeriod || 'Rental'}:{' '}
+                    <strong>{formatCurrency(rentalItem.rentalAmount || 0)}</strong>
+                  </span>
                 </div>
               </div>
 
-              {/* Financial Metrics Cards */}
-              <div className="rental-statement-metrics-grid">
-                {/* Total Rental Amount */}
-                <div className="rental-metric-card total">
-                  <div>
-                    <div className="rental-metric-header">
-                      <span className="rental-metric-title">Total Rental Amount</span>
-                      <i className="bi bi-cash-stack rental-metric-icon"></i>
-                    </div>
-                    <div className="rental-metric-value">
-                      {formatCurrency(summary.totalRentalAmount)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="rental-progress-bar-bg">
-                      <div
-                        className="rental-progress-bar-fill"
-                        style={{ width: `${paidPercentage}%` }}
-                      ></div>
-                    </div>
-                    <div className="rental-metric-subtext">
-                      {paidPercentage}% Paid ({summary.isFullyPaid ? 'Settled' : 'Ongoing'})
-                    </div>
+              <div className="rental-top-profile-info">
+                <div
+                  className="rental-top-avatar-wrapper"
+                  onClick={handleOpenEditModal}
+                  title={canEditRental ? 'Click to edit rental item' : 'View rental item details'}
+                >
+                  <i className="bi bi-box-seam" />
+                </div>
+                <div className="rental-top-details">
+                  <h2
+                    className="rental-top-name"
+                    onClick={handleOpenEditModal}
+                    title={canEditRental ? 'Click to edit rental item' : 'View rental item details'}
+                  >
+                    {rentalItem.rentalItemName || `Rental #${rentalId}`}
+                    <i className="bi bi-pencil-square rental-edit-name-icon" />
+                  </h2>
+                  <div className="rental-top-meta-row">
+                    <span>
+                      <i className="bi bi-telephone me-1" />
+                      {rentalItem.phoneNumber || 'No phone'}
+                    </span>
+                    {rentalItem.address && (
+                      <>
+                        <span>•</span>
+                        <span>
+                          <i className="bi bi-geo-alt me-1" />
+                          {rentalItem.address}
+                        </span>
+                      </>
+                    )}
+                    {(rentalItem.startDate || rentalItem.endDate) && (
+                      <>
+                        <span>•</span>
+                        <span>
+                          <i className="bi bi-calendar-event me-1" />
+                          {rentalItem.startDate ? formatDate(rentalItem.startDate) : 'N/A'} –{' '}
+                          {rentalItem.endDate ? formatDate(rentalItem.endDate) : 'N/A'}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
+              </div>
 
-                {/* Total Paid (You Gave) */}
-                <div className="rental-metric-card paid">
-                  <div>
-                    <div className="rental-metric-header">
-                      <span className="rental-metric-title">You Gave / Paid</span>
-                      <i className="bi bi-arrow-up-circle rental-metric-icon"></i>
-                    </div>
-                    <div className="rental-metric-value">
-                      {formatCurrency(summary.totalGiven)}
-                    </div>
-                  </div>
-                  <div className="rental-metric-subtext">
-                    Total payments made towards this item
-                  </div>
-                </div>
+              <div className="rental-top-header-right">
+                <button
+                  type="button"
+                  className="rental-top-icon-btn"
+                  onClick={() => window.print()}
+                  title="Print Statement"
+                >
+                  <i className="bi bi-printer" />
+                  <span>Print</span>
+                </button>
+                <button
+                  type="button"
+                  className="rental-top-icon-btn"
+                  onClick={handleCall}
+                  title={rentalItem.phoneNumber || 'No phone number available'}
+                >
+                  <i className="bi bi-telephone" />
+                  <span>Call</span>
+                </button>
+                <button
+                  type="button"
+                  className="rental-top-close-btn"
+                  onClick={() => navigate('/rental-items')}
+                  aria-label="Back to Rental Items"
+                  title="Close"
+                >
+                  <i className="bi bi-x-lg" />
+                </button>
+              </div>
+            </div>
 
-                {/* Total Advance / Received */}
-                <div className="rental-metric-card received">
-                  <div>
-                    <div className="rental-metric-header">
-                      <span className="rental-metric-title">You Received / Advance</span>
-                      <i className="bi bi-arrow-down-circle rental-metric-icon"></i>
-                    </div>
-                    <div className="rental-metric-value">
-                      {formatCurrency(summary.totalReceived)}
-                    </div>
+            {/* 2. Compact Three Summary Boxes (Matching Staff Payment) */}
+            <div className="rental-payment-three-boxes">
+              <div className="rental-payment-summary-card rental-due-card">
+                <div className="rental-payment-card-content">
+                  <div className="rental-payment-icon rental-icon-danger">
+                    <i className="bi bi-clock-history" />
                   </div>
-                  <div className="rental-metric-subtext">
-                    Advance deposit or payments collected
-                  </div>
-                </div>
-
-                {/* Remaining Balance Due */}
-                <div className="rental-metric-card due">
-                  <div>
-                    <div className="rental-metric-header">
-                      <span className="rental-metric-title">Remaining Balance</span>
-                      <i className="bi bi-exclamation-circle rental-metric-icon"></i>
-                    </div>
+                  <div className="rental-payment-card-info">
+                    <span className="rental-payment-summary-title">Due Amount</span>
                     <div
-                      className="rental-metric-value"
-                      style={{ color: summary.remainingBalance > 0 ? '#dc2626' : '#16a34a' }}
+                      className="rental-payment-summary-amount"
+                      style={{ color: summary.remainingBalance > 0 ? '#dc2626' : '#059669' }}
                     >
                       {formatCurrency(summary.remainingBalance)}
                     </div>
-                  </div>
-                  <div className="rental-metric-subtext">
-                    {summary.remainingBalance <= 0
-                      ? 'Rental amount fully settled'
-                      : 'Pending amount to pay'}
+                    <span className="rental-payment-card-subtitle">
+                      {summary.remainingBalance > 0
+                        ? `Rental ${formatCurrency(summary.totalRentalAmount)} − Paid ${formatCurrency(summary.netPaid)}`
+                        : 'No pending due balance'}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Transactions Ledger Card */}
-              <div className="rental-transactions-card">
-                <div className="rental-transactions-header">
-                  <div className="rental-transactions-title">
-                    <i className="bi bi-clock-history"></i>
-                    Payment History & Ledger
-                    <span className="rental-transactions-count-badge">
-                      {filteredPayments.length} transactions
+              <div className="rental-payment-summary-card rental-paid-card">
+                <div className="rental-payment-card-content">
+                  <div className="rental-payment-icon rental-icon-success">
+                    <i className="bi bi-check-circle-fill" />
+                  </div>
+                  <div className="rental-payment-card-info">
+                    <span className="rental-payment-summary-title">Paid Amount</span>
+                    <div className="rental-payment-summary-amount" style={{ color: '#059669' }}>
+                      {formatCurrency(summary.netPaid)}
+                    </div>
+                    <span className="rental-payment-card-subtitle">
+                      Gave {formatCurrency(summary.totalGiven)} • Received {formatCurrency(summary.totalReceived)}
                     </span>
                   </div>
+                </div>
+              </div>
 
-                  <div className="rental-transactions-filters">
-                    <div className="rental-tx-search-box">
-                      <i className="bi bi-search text-muted"></i>
-                      <input
-                        type="text"
-                        placeholder="Search ref or remarks..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                      />
+              <div className="rental-payment-summary-card rental-total-card">
+                <div className="rental-payment-card-content">
+                  <div className="rental-payment-icon rental-icon-primary">
+                    <i className="bi bi-cash-stack" />
+                  </div>
+                  <div className="rental-payment-card-info">
+                    <span className="rental-payment-summary-title">Total Rental</span>
+                    <div className="rental-payment-summary-amount" style={{ color: '#255DCE' }}>
+                      {formatCurrency(summary.totalRentalAmount)}
                     </div>
+                    <span className="rental-payment-card-subtitle">
+                      {paidPercentage}% paid • {rentalItem.rentalPeriod || 'Rental'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-                    <select
-                      className="rental-tx-dropdown"
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                    >
-                      <option value="ALL">All Categories</option>
-                      <option value="GIVEN">You Gave (Paid)</option>
-                      <option value="RECEIVED">You Received (Advance)</option>
-                    </select>
-
-                    <select
-                      className="rental-tx-dropdown"
-                      value={modeFilter}
-                      onChange={(e) => setModeFilter(e.target.value)}
-                    >
-                      <option value="ALL">All Modes</option>
-                      <option value="CASH">Cash</option>
-                      <option value="QR">QR Code</option>
-                      <option value="CARD">Card</option>
-                      <option value="BANK">Bank Transfer</option>
-                      <option value="CHEQUE">Cheque</option>
-                    </select>
+            {/* 3. Rental Payment Transactions List (Card Layout Matching Staff Payment) */}
+            <section className="rental-payment-history-card">
+              <div className="rental-payment-history-header">
+                <div className="rental-payment-history-title">
+                  <i className="bi bi-receipt-cutoff" />
+                  <div>
+                    <h3>Rental Transactions</h3>
+                    <span>
+                      {filteredPayments.length}{' '}
+                      {filteredPayments.length === 1 ? 'transaction' : 'transactions'} • Total Paid:{' '}
+                      {formatCurrency(summary.netPaid)}
+                    </span>
                   </div>
                 </div>
 
+                <div className="rental-transactions-filters">
+                  <div className="rental-tx-search-box">
+                    <i className="bi bi-search" />
+                    <input
+                      type="text"
+                      placeholder="Search ref, remarks, amount..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+
+                  <select
+                    className="rental-tx-dropdown"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Types</option>
+                    <option value="GIVEN">You Gave</option>
+                    <option value="RECEIVED">You Received</option>
+                  </select>
+
+                  <select
+                    className="rental-tx-dropdown"
+                    value={modeFilter}
+                    onChange={(e) => setModeFilter(e.target.value)}
+                  >
+                    <option value="ALL">All Modes</option>
+                    <option value="CASH">Cash</option>
+                    <option value="QR">QR Code</option>
+                    <option value="CARD">Card</option>
+                    <option value="BANK">Bank</option>
+                    <option value="CHEQUE">Cheque</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="rental-payment-history-list">
                 {filteredPayments.length === 0 ? (
-                  <div className="rental-tx-empty">
-                    <div className="rental-tx-empty-icon">
-                      <i className="bi bi-receipt"></i>
-                    </div>
-                    <h3>No Payment Transactions Recorded</h3>
-                    <p>
-                      Click the buttons below to record payments or advances made for this rental
-                      item.
-                    </p>
-                    {canPayRental && (
-                      <button
-                        type="button"
-                        className="rental-statement-action-btn primary"
-                        onClick={() => handleOpenGaveModal(summary.remainingBalance)}
-                      >
-                        <i className="bi bi-plus-circle me-1"></i>
-                        Record First Payment
-                      </button>
-                    )}
+                  <div className="rental-payment-empty-state">
+                    <i className="bi bi-inbox me-2" />
+                    No payment transactions recorded yet
                   </div>
                 ) : (
-                  <div className="rental-tx-table-responsive">
-                    <table className="rental-tx-table">
-                      <thead>
-                        <tr>
-                          <th>Date</th>
-                          <th>Category</th>
-                          <th>Payment Mode</th>
-                          <th>Reference / Bill #</th>
-                          <th>Remarks</th>
-                          <th style={{ textAlign: 'right' }}>Amount ({currencySymbol})</th>
-                          <th style={{ textAlign: 'center' }}>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {filteredPayments.map((tx) => (
-                          <tr key={tx.id}>
-                            <td>
-                              <i className="bi bi-calendar3 me-2 text-muted"></i>
-                              {formatDate(tx.date || tx.createdAt)}
-                            </td>
-                            <td>
-                              {tx.paymentCategory === 'GIVEN' ? (
-                                <span className="rental-tx-badge given">
-                                   <i className="bi bi-arrow-up-circle"></i>
-                                   You Gave (Paid)
-                                </span>
-                              ) : (
-                                <span className="rental-tx-badge received">
-                                  <i className="bi bi-arrow-down-circle"></i>
-                                  You Received
-                                </span>
-                              )}
-                            </td>
-                            <td>
-                              <span className="rental-mode-pill">{tx.paymentType}</span>
-                            </td>
-                            <td>{tx.referenceNo || '-'}</td>
-                            <td>{tx.remarks || '-'}</td>
-                            <td
-                              style={{ textAlign: 'right' }}
-                              className={`rental-amount-cell ${
-                                tx.paymentCategory === 'GIVEN' ? 'positive' : 'received'
-                              }`}
+                  filteredPayments.map((tx) => {
+                    const isReceived = tx.paymentCategory === 'RECEIVED';
+                    const formattedDate = formatDate(tx.date || tx.createdAt);
+                    const formattedTime = formatTime(tx.date || tx.createdAt);
+                    const paymentModeLabel = tx.paymentType || 'CASH';
+                    const combinedRemarks = [
+                      tx.referenceNo ? `Ref: ${tx.referenceNo}` : '',
+                      tx.remarks || '',
+                    ]
+                      .filter(Boolean)
+                      .join(' • ');
+
+                    return (
+                      <div key={tx.id} className="rental-payment-history-item">
+                        <div className="rental-payment-history-details">
+                          <div className="rental-payment-history-top-row">
+                            <span
+                              className={
+                                isReceived ? 'rental-tx-badge-received' : 'rental-tx-badge-given'
+                              }
                             >
-                              {formatCurrency(tx.amount)}
-                            </td>
-                            <td style={{ textAlign: 'center' }}>
+                              {isReceived ? 'You Received (Advance)' : 'You Gave (Paid)'}
+                            </span>
+
+                            <div className="rental-tx-top-right">
+                              <div className="rental-payment-history-total">
+                                {formatCurrency(Math.abs(tx.amount || 0))}
+                              </div>
                               <button
                                 type="button"
-                                className="rental-delete-btn"
+                                className="rental-tx-delete-btn"
                                 onClick={() => handleDeletePayment(tx.id)}
                                 title="Delete Payment"
                               >
-                                <i className="bi bi-trash"></i>
+                                <i className="bi bi-trash" />
                               </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                            </div>
+                          </div>
+
+                          <div className="rental-payment-history-row">
+                            <span className="rental-payment-history-label">
+                              <i className={`bi ${getPaymentModeIcon(paymentModeLabel)}`} />
+                              Payment Mode:
+                            </span>
+                            <span className="rental-payment-history-value">
+                              <span className="rental-payment-mode-badge">{paymentModeLabel}</span>
+                            </span>
+                          </div>
+
+                          <div className="rental-payment-history-row">
+                            <span className="rental-payment-history-label">
+                              <i className="bi bi-clock" />
+                              Date/Time:
+                            </span>
+                            <span className="rental-payment-history-value">
+                              {formattedDate}
+                              {formattedTime ? ` ${formattedTime}` : ''}
+                            </span>
+                          </div>
+
+                          <div className="rental-payment-history-row">
+                            <span className="rental-payment-history-label">
+                              <i className="bi bi-chat-text" />
+                              Remarks:
+                            </span>
+                            <span className="rental-payment-history-value">
+                              {combinedRemarks || '-'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
                 )}
               </div>
-            </>
-          )}
+            </section>
+          </>
+        )}
+      </main>
 
-          {/* Sleek Fixed Bottom Action Bar */}
-          {canPayRental && (
-            <div className="rental-bottom-bar">
-              <button
-                type="button"
-                className="rental-btn-gave"
-                onClick={() => handleOpenGaveModal(summary.remainingBalance)}
-              >
-                <i className="bi bi-arrow-up-circle"></i>
-                You Gave (Pay Rental)
-              </button>
+      {/* Sticky Bottom Action Buttons */}
+      {canPayRental && rentalItem && (
+        <div className="rental-sticky-actions-bar">
+          <button
+            type="button"
+            className="rental-sticky-btn gave"
+            onClick={() => handleOpenGaveModal(summary.remainingBalance)}
+          >
+            <i className="bi bi-arrow-up-circle" />
+            <span>You Gave</span>
+          </button>
 
-              <button
-                type="button"
-                className="rental-btn-received"
-                onClick={handleOpenReceivedModal}
-              >
-                <i className="bi bi-arrow-down-circle"></i>
-                You Received (Advance)
-              </button>
-            </div>
-          )}
-
-          {/* Modal: You Gave (Pay for Rental) */}
-          {showGaveModal && (
-            <div className="rental-popup-overlay" onClick={() => setShowGaveModal(false)}>
-              <div className="rental-popup-card" onClick={(e) => e.stopPropagation()}>
-                <div className="rental-popup-header gave">
-                  <h3>
-                    <i className="bi bi-arrow-up-circle"></i>
-                    Pay for Rental (You Gave)
-                  </h3>
-                  <button
-                    type="button"
-                    className="rental-popup-close"
-                    onClick={() => setShowGaveModal(false)}
-                  >
-                    <i className="bi bi-x-lg"></i>
-                  </button>
-                </div>
-
-                <div className="rental-popup-body">
-                  {summary.remainingBalance > 0 && (
-                    <div className="rental-quick-fill-row">
-                      <span className="rental-quick-fill-label">Quick Presets:</span>
-                      <button
-                        type="button"
-                        className="rental-quick-btn"
-                        onClick={() => setPaymentAmount(summary.remainingBalance.toString())}
-                      >
-                        Full Balance ({formatCurrency(summary.remainingBalance)})
-                      </button>
-                      <button
-                        type="button"
-                        className="rental-quick-btn"
-                        onClick={() =>
-                          setPaymentAmount(Math.round(summary.remainingBalance / 2).toString())
-                        }
-                      >
-                        50% ({formatCurrency(Math.round(summary.remainingBalance / 2))})
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">
-                      Payment Amount ({currencySymbol}) <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="rental-form-control"
-                      placeholder="Enter amount"
-                      value={paymentAmount}
-                      onChange={(e) => setPaymentAmount(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Payment Mode</label>
-                    <select
-                      className="rental-form-control"
-                      value={paymentMode}
-                      onChange={(e) =>
-                        setPaymentMode(
-                          e.target.value as 'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE'
-                        )
-                      }
-                    >
-                      <option value="CASH">Cash</option>
-                      <option value="QR">QR Code</option>
-                      <option value="CARD">Card / POS</option>
-                      <option value="BANK">Bank Transfer</option>
-                      <option value="CHEQUE">Cheque</option>
-                    </select>
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Payment Date</label>
-                    <input
-                      type="date"
-                      className="rental-form-control"
-                      value={paymentDate}
-                      onChange={(e) => setPaymentDate(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Reference / Bill No. (Optional)</label>
-                    <input
-                      type="text"
-                      className="rental-form-control"
-                      placeholder="e.g. REC-10294 or Txn ID"
-                      value={paymentRef}
-                      onChange={(e) => setPaymentRef(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Remarks / Description</label>
-                    <input
-                      type="text"
-                      className="rental-form-control"
-                      placeholder="e.g. Weekly installment payment"
-                      value={paymentRemarks}
-                      onChange={(e) => setPaymentRemarks(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="rental-popup-footer">
-                  <button
-                    type="button"
-                    className="rental-btn-cancel"
-                    onClick={() => setShowGaveModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="rental-btn-submit gave"
-                    disabled={isSubmitting}
-                    onClick={() => handleSavePayment('GIVEN')}
-                  >
-                    <i className="bi bi-check-circle"></i>
-                    {isSubmitting ? 'Saving...' : 'Record Payment'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Modal: You Received (Advance / Deposit) */}
-          {showReceivedModal && (
-            <div className="rental-popup-overlay" onClick={() => setShowReceivedModal(false)}>
-              <div className="rental-popup-card" onClick={(e) => e.stopPropagation()}>
-                <div className="rental-popup-header received">
-                  <h3>
-                    <i className="bi bi-arrow-down-circle"></i>
-                    Receive Payment / Advance (You Received)
-                  </h3>
-                  <button
-                    type="button"
-                    className="rental-popup-close"
-                    onClick={() => setShowReceivedModal(false)}
-                  >
-                    <i className="bi bi-x-lg"></i>
-                  </button>
-                </div>
-
-                <div className="rental-popup-body">
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">
-                      Received Amount ({currencySymbol}) <span className="text-danger">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="rental-form-control"
-                      placeholder="Enter amount"
-                      value={paymentAmount}
-                      onChange={(e) => setPaymentAmount(e.target.value)}
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Payment Mode</label>
-                    <select
-                      className="rental-form-control"
-                      value={paymentMode}
-                      onChange={(e) =>
-                        setPaymentMode(
-                          e.target.value as 'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE'
-                        )
-                      }
-                    >
-                      <option value="CASH">Cash</option>
-                      <option value="QR">QR Code</option>
-                      <option value="CARD">Card / POS</option>
-                      <option value="BANK">Bank Transfer</option>
-                      <option value="CHEQUE">Cheque</option>
-                    </select>
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Date</label>
-                    <input
-                      type="date"
-                      className="rental-form-control"
-                      value={paymentDate}
-                      onChange={(e) => setPaymentDate(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Reference / Receipt No.</label>
-                    <input
-                      type="text"
-                      className="rental-form-control"
-                      placeholder="e.g. ADV-001 or Receipt #"
-                      value={paymentRef}
-                      onChange={(e) => setPaymentRef(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="rental-form-group">
-                    <label className="rental-form-label">Remarks / Description</label>
-                    <input
-                      type="text"
-                      className="rental-form-control"
-                      placeholder="e.g. Initial security deposit"
-                      value={paymentRemarks}
-                      onChange={(e) => setPaymentRemarks(e.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <div className="rental-popup-footer">
-                  <button
-                    type="button"
-                    className="rental-btn-cancel"
-                    onClick={() => setShowReceivedModal(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="rental-btn-submit received"
-                    disabled={isSubmitting}
-                    onClick={() => handleSavePayment('RECEIVED')}
-                  >
-                    <i className="bi bi-check-circle"></i>
-                    {isSubmitting ? 'Saving...' : 'Record Received'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            className="rental-sticky-btn received"
+            onClick={handleOpenReceivedModal}
+          >
+            <i className="bi bi-arrow-down-circle" />
+            <span>You Received</span>
+          </button>
         </div>
-      </div>
+      )}
+
+      {/* Modal: Edit / View Rental Item (Clicking Middle Name/Icon) */}
+      {showEditModal && rentalItem && (
+        <div className="rental-popup-overlay" onClick={() => setShowEditModal(false)}>
+          <div
+            className="rental-popup-card rental-edit-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="rental-popup-header edit">
+              <h3>
+                <i className="bi bi-box-seam" />
+                {canEditRental ? 'Edit Rental Item' : 'Rental Item Details'}
+              </h3>
+              <button
+                type="button"
+                className="rental-popup-close"
+                onClick={() => setShowEditModal(false)}
+                aria-label="Close"
+              >
+                <i className="bi bi-x-lg" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="rental-edit-form">
+              <div className="rental-popup-body">
+                <div className="rental-edit-grid">
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">
+                      Item Name <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="rental-form-control"
+                      value={editForm.rentalItemName}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, rentalItemName: e.target.value }))
+                      }
+                      required
+                      disabled={!canEditRental}
+                    />
+                  </div>
+
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">
+                      Phone Number <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      className="rental-form-control"
+                      value={editForm.phoneNumber}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, phoneNumber: e.target.value }))
+                      }
+                      required
+                      disabled={!canEditRental}
+                    />
+                  </div>
+
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">Address</label>
+                    <input
+                      type="text"
+                      className="rental-form-control"
+                      value={editForm.address}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, address: e.target.value }))
+                      }
+                      disabled={!canEditRental}
+                    />
+                  </div>
+
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">Rental Period</label>
+                    <select
+                      className="rental-form-control"
+                      value={editForm.rentalPeriod}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, rentalPeriod: e.target.value }))
+                      }
+                      disabled={!canEditRental}
+                    >
+                      <option value="Daily">Daily</option>
+                      <option value="Weekly">Weekly</option>
+                      <option value="Monthly">Monthly</option>
+                    </select>
+                  </div>
+
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">
+                      Rental Amount ({currencySymbol}) <span className="text-danger">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="rental-form-control"
+                      value={editForm.rentalAmount}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, rentalAmount: e.target.value }))
+                      }
+                      required
+                      disabled={!canEditRental}
+                    />
+                  </div>
+
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">Start Date</label>
+                    <input
+                      type="date"
+                      className="rental-form-control"
+                      value={editForm.startDate}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, startDate: e.target.value }))
+                      }
+                      required
+                      disabled={!canEditRental}
+                    />
+                  </div>
+
+                  <div className="rental-form-group">
+                    <label className="rental-form-label">End Date</label>
+                    <input
+                      type="date"
+                      className="rental-form-control"
+                      value={editForm.endDate}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, endDate: e.target.value }))
+                      }
+                      required
+                      disabled={!canEditRental}
+                    />
+                  </div>
+
+                  <div className="rental-form-group rental-edit-full">
+                    <label className="rental-form-label">Remarks</label>
+                    <textarea
+                      className="rental-form-control"
+                      rows={2}
+                      value={editForm.remarks}
+                      onChange={(e) =>
+                        setEditForm((prev) => ({ ...prev, remarks: e.target.value }))
+                      }
+                      disabled={!canEditRental}
+                      style={{ minHeight: '64px', resize: 'vertical' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="rental-popup-footer rental-edit-footer">
+                {canDeleteRental ? (
+                  <button
+                    type="button"
+                    className="rental-btn-delete-item"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    disabled={isDeletingItem || isSavingEdit}
+                  >
+                    <i className="bi bi-trash" />
+                    Delete
+                  </button>
+                ) : (
+                  <div />
+                )}
+
+                <div className="rental-edit-footer-right">
+                  <button
+                    type="button"
+                    className="rental-btn-cancel"
+                    onClick={() => setShowEditModal(false)}
+                    disabled={isSavingEdit}
+                  >
+                    {canEditRental ? 'Cancel' : 'Close'}
+                  </button>
+                  {canEditRental && (
+                    <button
+                      type="submit"
+                      className="rental-btn-submit edit"
+                      disabled={isSavingEdit}
+                    >
+                      <i className="bi bi-check-circle" />
+                      {isSavingEdit ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: You Gave (Pay for Rental) */}
+      {showGaveModal && (
+        <div className="rental-popup-overlay" onClick={() => setShowGaveModal(false)}>
+          <div className="rental-popup-card" onClick={(e) => e.stopPropagation()}>
+            <div className="rental-popup-header gave">
+              <h3>
+                <i className="bi bi-arrow-up-circle" />
+                Pay for Rental (You Gave)
+              </h3>
+              <button
+                type="button"
+                className="rental-popup-close"
+                onClick={() => setShowGaveModal(false)}
+              >
+                <i className="bi bi-x-lg" />
+              </button>
+            </div>
+
+            <div className="rental-popup-body">
+              {summary.remainingBalance > 0 && (
+                <div className="rental-quick-fill-row">
+                  <span className="rental-quick-fill-label">Quick Presets:</span>
+                  <button
+                    type="button"
+                    className="rental-quick-btn"
+                    onClick={() => setPaymentAmount(summary.remainingBalance.toString())}
+                  >
+                    Full Balance ({formatCurrency(summary.remainingBalance)})
+                  </button>
+                  <button
+                    type="button"
+                    className="rental-quick-btn"
+                    onClick={() =>
+                      setPaymentAmount(Math.round(summary.remainingBalance / 2).toString())
+                    }
+                  >
+                    50% ({formatCurrency(Math.round(summary.remainingBalance / 2))})
+                  </button>
+                </div>
+              )}
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">
+                  Payment Amount ({currencySymbol}) <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="rental-form-control"
+                  placeholder="Enter amount"
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  autoFocus
+                />
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Payment Mode</label>
+                <select
+                  className="rental-form-control"
+                  value={paymentMode}
+                  onChange={(e) =>
+                    setPaymentMode(
+                      e.target.value as 'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE'
+                    )
+                  }
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="QR">QR Code</option>
+                  <option value="CARD">Card / POS</option>
+                  <option value="BANK">Bank Transfer</option>
+                  <option value="CHEQUE">Cheque</option>
+                </select>
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Payment Date</label>
+                <input
+                  type="date"
+                  className="rental-form-control"
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                />
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Reference / Bill No. (Optional)</label>
+                <input
+                  type="text"
+                  className="rental-form-control"
+                  placeholder="e.g. REC-10294 or Txn ID"
+                  value={paymentRef}
+                  onChange={(e) => setPaymentRef(e.target.value)}
+                />
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Remarks / Description</label>
+                <input
+                  type="text"
+                  className="rental-form-control"
+                  placeholder="e.g. Weekly installment payment"
+                  value={paymentRemarks}
+                  onChange={(e) => setPaymentRemarks(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="rental-popup-footer">
+              <button
+                type="button"
+                className="rental-btn-cancel"
+                onClick={() => setShowGaveModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rental-btn-submit gave"
+                disabled={isSubmitting}
+                onClick={() => void handleSavePayment('GIVEN')}
+              >
+                <i className="bi bi-check-circle" />
+                {isSubmitting ? 'Saving...' : 'Record Payment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: You Received (Advance / Deposit) */}
+      {showReceivedModal && (
+        <div className="rental-popup-overlay" onClick={() => setShowReceivedModal(false)}>
+          <div className="rental-popup-card" onClick={(e) => e.stopPropagation()}>
+            <div className="rental-popup-header received">
+              <h3>
+                <i className="bi bi-arrow-down-circle" />
+                Receive Payment / Advance (You Received)
+              </h3>
+              <button
+                type="button"
+                className="rental-popup-close"
+                onClick={() => setShowReceivedModal(false)}
+              >
+                <i className="bi bi-x-lg" />
+              </button>
+            </div>
+
+            <div className="rental-popup-body">
+              <div className="rental-form-group">
+                <label className="rental-form-label">
+                  Received Amount ({currencySymbol}) <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  className="rental-form-control"
+                  placeholder="Enter amount"
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  autoFocus
+                />
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Payment Mode</label>
+                <select
+                  className="rental-form-control"
+                  value={paymentMode}
+                  onChange={(e) =>
+                    setPaymentMode(
+                      e.target.value as 'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE'
+                    )
+                  }
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="QR">QR Code</option>
+                  <option value="CARD">Card / POS</option>
+                  <option value="BANK">Bank Transfer</option>
+                  <option value="CHEQUE">Cheque</option>
+                </select>
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Date</label>
+                <input
+                  type="date"
+                  className="rental-form-control"
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                />
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Reference / Receipt No.</label>
+                <input
+                  type="text"
+                  className="rental-form-control"
+                  placeholder="e.g. ADV-001 or Receipt #"
+                  value={paymentRef}
+                  onChange={(e) => setPaymentRef(e.target.value)}
+                />
+              </div>
+
+              <div className="rental-form-group">
+                <label className="rental-form-label">Remarks / Description</label>
+                <input
+                  type="text"
+                  className="rental-form-control"
+                  placeholder="e.g. Initial security deposit"
+                  value={paymentRemarks}
+                  onChange={(e) => setPaymentRemarks(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="rental-popup-footer">
+              <button
+                type="button"
+                className="rental-btn-cancel"
+                onClick={() => setShowReceivedModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rental-btn-submit received"
+                disabled={isSubmitting}
+                onClick={() => void handleSavePayment('RECEIVED')}
+              >
+                <i className="bi bi-check-circle" />
+                {isSubmitting ? 'Saving...' : 'Record Received'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmationModal
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={handleConfirmDeleteRental}
+        title="Confirm Deletion"
+        message="Are you sure you want to delete this rental item? This action cannot be undone."
+        confirmText={isDeletingItem ? 'Deleting...' : 'Yes, Delete'}
+        cancelText="No, Keep it"
+        type="danger"
+      />
+    </div>
   );
 };

@@ -11,6 +11,7 @@ interface ProtectedRouteProps {
     requiredModules?: string[];
     requiredPermissions?: string[];
     requiredAnyPermissions?: string[];
+    requiredRoleOrder?: number;
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
@@ -19,9 +20,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     requiredModules,
     requiredPermissions = [],
     requiredAnyPermissions = [],
+    requiredRoleOrder,
 }) => {
     const { isAuthenticated, isLoading } = useAuth();
-    const { hasModule, hasAllPermissions, hasAnyPermission } = usePermission();
+    const { hasModule, hasAllPermissions, hasAnyPermission, userRoleOrder } = usePermission();
 
     if (isLoading) {
         return <div className="text-center p-5">Loading context...</div>;
@@ -29,6 +31,16 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
     if (!isAuthenticated) {
         return <Navigate to="/login" replace />;
+    }
+
+    // Check Role Order authorization (e.g. requiredRoleOrder={1} for Super Admin)
+    if (requiredRoleOrder !== undefined && userRoleOrder !== requiredRoleOrder) {
+        return (
+            <AccessDenied
+                title="Super Admin Access Required"
+                message="Only users with Super Admin role (Role Order = 1) can access this module."
+            />
+        );
     }
 
     // Check Modules authorization

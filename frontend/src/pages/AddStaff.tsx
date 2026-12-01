@@ -181,6 +181,7 @@ export const AddStaff: React.FC = () => {
         isSlideOn,
       });
 
+      window.dispatchEvent(new CustomEvent('staffUpdated', { detail: { staffId } }));
       alert('Staff and salary record created successfully!');
       navigate('/staff');
     } catch (err) {

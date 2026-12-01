@@ -84,15 +84,30 @@ public class StaffSalaryConvertor {
     public static StaffSalaryEntity toEntityUpdate(UpdateStaffSalaryUseCaseRequest request,
                                              StaffSalaryEntity staffSalaryEntity    ){
 
-//        staffSalaryEntity.setStaffId(request.staffId());
-        staffSalaryEntity.setMonth(request.month());
-        staffSalaryEntity.setYear(request.year());
-        staffSalaryEntity.setSelectedDate(request.selectedDate());
-        staffSalaryEntity.setIsSlideOn(request.isSlideOn());
-        staffSalaryEntity.setCalculationDate(request.calculationDate());
-        staffSalaryEntity.setSalaryType(request.salaryType());
-        staffSalaryEntity.setAmount(request.amount());
-        staffSalaryEntity.setPermission(request.permission());
+        if (request.month() != null) {
+            staffSalaryEntity.setMonth(request.month());
+        }
+        if (request.year() != null) {
+            staffSalaryEntity.setYear(request.year());
+        }
+        if (request.selectedDate() != null) {
+            staffSalaryEntity.setSelectedDate(request.selectedDate());
+        }
+        if (request.isSlideOn() != null) {
+            staffSalaryEntity.setIsSlideOn(request.isSlideOn());
+        }
+        if (request.calculationDate() != null) {
+            staffSalaryEntity.setCalculationDate(request.calculationDate());
+        }
+        if (request.salaryType() != null) {
+            staffSalaryEntity.setSalaryType(request.salaryType());
+        }
+        if (request.amount() != null) {
+            staffSalaryEntity.setAmount(request.amount());
+        }
+        if (request.permission() != null) {
+            staffSalaryEntity.setPermission(request.permission());
+        }
         return staffSalaryEntity;
     }
 

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Sidebar } from '@/components/Sidebar';
 import { useNavigate } from 'react-router-dom';
 import { fetchCustomers, Customer } from '@/features/services/customerService';
@@ -275,89 +275,77 @@ export const Customers = () => {
     const [error, setError] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
 
-    useEffect(() => {
-        let isMounted = true;
+    const loadCustomers = useCallback(async () => {
+        try {
+            setIsLoading(true);
+            const data = await fetchCustomers();
 
-        const loadCustomers = async () => {
-            try {
-                setIsLoading(true);
-                const data = await fetchCustomers();
+            const customerArray = Array.isArray(data) ? data : [];
 
-                const customerArray = Array.isArray(data) ? data : [];
+            const customersWithBalance = await Promise.all(
+                customerArray.map(async (customer: any) => {
+                    const resolvedId = customer?.id ?? customer?.customerId ?? (customer as any)?.customerId;
 
-                const customersWithBalance = await Promise.all(
-                    customerArray.map(async (customer: any) => {
-                        const resolvedId = customer?.id ?? customer?.customerId ?? (customer as any)?.customerId;
-
-                        if (!resolvedId) {
-                            return { ...customer, id: 0, balance: 0, paymentHistory: [] };
-                        }
-
-                        try {
-                            const paymentHistory = await getPaymentList({
-                                paymentParty: 'CUSTOMER',
-                                partyId: Number(resolvedId)
-                            });
-                            const historyList = Array.isArray(paymentHistory) ? paymentHistory : [];
-
-                            const balance = historyList.reduce((acc, payment) => {
-                                const amount = Number(payment?.amount) || 0;
-                                const type = (payment?.paymentCategory || '').toLowerCase();
-                                const isReceived = type === 'received' || type === 'payment_in' || type === 'you_received';
-                                return isReceived ? acc + amount : acc - amount;
-                            }, 0);
-
-                            return { ...customer, id: Number(resolvedId), balance, paymentHistory: historyList };
-                        } catch (err) {
-                            console.error(`Failed to load payments for customer ${resolvedId}:`, err);
-                            return { ...customer, id: Number(resolvedId), balance: 0, paymentHistory: [] };
-                        }
-                    })
-                );
-
-                if (!isMounted) return;
-
-                // 🔍 TEMP DEBUG — verify the double-decode is working
-                customersWithBalance.forEach((c: any) => {
-                    if (c.profileImage) {
-                        const raw = String(c.profileImage);
-                        const resolved = resolveImageSrc(c.profileImage);
-                        console.log(
-                            `[Avatar] ${c.name}`,
-                            '\n  raw (first 60):', raw.slice(0, 60),
-                            '\n  raw length:', raw.length,
-                            '\n  resolved (first 60):', resolved.slice(0, 60),
-                            '\n  resolved length:', resolved.length,
-                            '\n  starts with data:image?', resolved.startsWith('data:image/')
-                        );
+                    if (!resolvedId) {
+                        return { ...customer, id: 0, balance: 0, paymentHistory: [] };
                     }
-                });
 
-                setCustomers(customersWithBalance);
+                    try {
+                        const paymentHistory = await getPaymentList({
+                            paymentParty: 'CUSTOMER',
+                            partyId: Number(resolvedId)
+                        });
+                        const historyList = Array.isArray(paymentHistory) ? paymentHistory : [];
 
-                const totals = customersWithBalance.reduce(
-                    (acc, customer) => {
-                        const bal = Number(customer.balance) || 0;
-                        if (bal > 0) acc.received += bal;
-                        else if (bal < 0) acc.given += Math.abs(bal);
-                        return acc;
-                    },
-                    { given: 0, received: 0, online: 0 }
-                );
+                        const balance = historyList.reduce((acc, payment) => {
+                            const amount = Number(payment?.amount) || 0;
+                            const type = (payment?.paymentCategory || '').toLowerCase();
+                            const isReceived = type === 'received' || type === 'payment_in' || type === 'you_received';
+                            return isReceived ? acc + amount : acc - amount;
+                        }, 0);
 
-                setOverallTotals(totals);
-            } catch (err: any) {
-                console.error("Error loading customers:", err);
-                if (isMounted) setError(err?.message || 'Failed to load customers');
-            } finally {
-                if (isMounted) setIsLoading(false);
-            }
+                        return { ...customer, id: Number(resolvedId), balance, paymentHistory: historyList };
+                    } catch (err) {
+                        console.error(`Failed to load payments for customer ${resolvedId}:`, err);
+                        return { ...customer, id: Number(resolvedId), balance: 0, paymentHistory: [] };
+                    }
+                })
+            );
+
+            setCustomers(customersWithBalance);
+
+            const totals = customersWithBalance.reduce(
+                (acc, customer) => {
+                    const bal = Number(customer.balance) || 0;
+                    if (bal > 0) acc.received += bal;
+                    else if (bal < 0) acc.given += Math.abs(bal);
+                    return acc;
+                },
+                { given: 0, received: 0, online: 0 }
+            );
+
+            setOverallTotals(totals);
+        } catch (err: any) {
+            console.error("Error loading customers:", err);
+            setError(err?.message || 'Failed to load customers');
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadCustomers();
+    }, [loadCustomers]);
+
+    // Automatically refresh customer list whenever a customer is updated anywhere
+    useEffect(() => {
+        const handleCustomerUpdated = () => {
+            loadCustomers();
         };
 
-        loadCustomers();
-
-        return () => { isMounted = false; };
-    }, []);
+        window.addEventListener('customerUpdated', handleCustomerUpdated);
+        return () => window.removeEventListener('customerUpdated', handleCustomerUpdated);
+    }, [loadCustomers]);
 
     const handleAddCustomer = () => navigate('/parties/customers/add');
 

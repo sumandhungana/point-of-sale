@@ -378,6 +378,7 @@
 .toolbar-search-input-wrap .clear-btn {
   width: 18px;
   height: 18px;
+  min-height: 18px !important;
   border: none;
   background: transparent;
   color: #94a3b8;

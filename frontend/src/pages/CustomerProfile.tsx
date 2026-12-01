@@ -245,8 +245,50 @@ export const CustomerProfile = () => {
                 profileImage: profileImage || undefined
             });
 
+            let updatedCust: Customer | undefined;
+            try {
+                updatedCust = await fetchSingleCustomerData(activeId);
+                if (updatedCust) {
+                    populateForm(updatedCust);
+                }
+            } catch (fetchErr) {
+                console.warn('Could not re-fetch single customer data:', fetchErr);
+            }
+
+            const finalCustomer: Customer = updatedCust || {
+                ...customerData,
+                id: Number(activeId),
+                name: formData.customerName,
+                phone: formData.mobileNumber || '',
+                address: formData.address || '',
+                pan: formData.panNumber || '',
+                bankAccount: formData.bankAccount || '',
+                cashBalance: Number(formData.cash) || 0,
+                profileImage: profileImage || ''
+            };
+
             toast.success('Customer updated successfully');
-            handleClose();
+
+            // Dispatch global event so CustomerStatements, Customers list, and any listeners refresh immediately
+            window.dispatchEvent(new CustomEvent('customerUpdated', {
+                detail: {
+                    customerId: Number(activeId),
+                    customer: finalCustomer
+                }
+            }));
+
+            // Navigate back to statements with updated state and replace history so old stale state is replaced
+            if (partyType === 'supplier') {
+                navigate(`/parties/supplier/statements/${activeId}`, {
+                    replace: true,
+                    state: { customer: finalCustomer, refreshedAt: Date.now() }
+                });
+            } else {
+                navigate(`/parties/customers/statements/${activeId}`, {
+                    replace: true,
+                    state: { customer: finalCustomer, refreshedAt: Date.now() }
+                });
+            }
         } catch (error: any) {
             console.error('Error updating customer:', error);
             toast.error(error?.message || 'Failed to update customer');
@@ -270,10 +312,14 @@ export const CustomerProfile = () => {
             const res = await deleteSingleCustomer(activeId);
             toast.success(res?.message || `${partyType === 'supplier' ? 'Supplier' : 'Customer'} deleted successfully`);
 
+            window.dispatchEvent(new CustomEvent('customerUpdated', {
+                detail: { customerId: Number(activeId), deleted: true }
+            }));
+
             if (partyType === 'supplier') {
-                navigate('/parties/suppliers');
+                navigate('/parties/suppliers', { replace: true });
             } else {
-                navigate('/parties/customers');
+                navigate('/parties/customers', { replace: true });
             }
         } catch (error: any) {
             console.error('Error deleting customer:', error);

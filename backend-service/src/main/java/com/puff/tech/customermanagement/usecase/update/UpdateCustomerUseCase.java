@@ -31,7 +31,7 @@ public class UpdateCustomerUseCase implements MonoUC<UpdateCustomerUseCaseReques
                                   .message("Customer updated successfully")
                                   .id(customer.getId())
                                   .build())
-                          .onErrorResume(err->Mono.just(new UpdateCustomerUseCaseResponse("User failed to update: " +err.getLocalizedMessage(), null) ));
+                          .onErrorResume(err->Mono.error(new IllegalArgumentException("User failed to update: " +err.getLocalizedMessage()) ));
                 });
     }
 }

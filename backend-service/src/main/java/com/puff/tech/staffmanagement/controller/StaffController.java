@@ -92,10 +92,21 @@ public class StaffController {
 
     @Secured(permissions = {Permission.STAFF_UPDATE})
     @Put("{id}")
-    public Mono<RestResponse<UpdateStaffUseCaseResponse>> update(@Body UpdateStaffUseCaseRequest request){
-        return updateStaffUseCase.execute(request)
+    public Mono<RestResponse<UpdateStaffUseCaseResponse>> update(@PathVariable Integer id, @Body UpdateStaffUseCaseRequest request){
+        var effectiveRequest = request.id() != null
+                ? request
+                : new UpdateStaffUseCaseRequest(
+                        id,
+                        request.name(),
+                        request.phone(),
+                        request.address(),
+                        request.email(),
+                        request.remarks(),
+                        request.profileImageUrl()
+                );
+        return updateStaffUseCase.execute(effectiveRequest)
                 .map(RestResponse::success)
-                .onErrorResume(err-> Mono.just(RestResponse.error("Unexpected on controller" +err.getLocalizedMessage())));
+                .onErrorResume(err-> Mono.just(RestResponse.error("Unexpected on controller " +err.getLocalizedMessage())));
     }
 
     @Secured(permissions = {Permission.STAFF_DELETE})

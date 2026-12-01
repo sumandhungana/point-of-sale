@@ -1,4 +1,4 @@
-/* StaffPayment.css - Modern Bootstrap-like styles */
+/* StaffPayment.css - Polished, Compact & Responsive Staff Payment Layout */
 
 /* =========================================
    PAGE CONTAINER & MAIN LAYOUT
@@ -6,147 +6,493 @@
 .staff-payment-container {
   display: block;
   width: 100%;
+  min-height: 100vh;
+  background-color: #f4f7fb;
   box-sizing: border-box;
 }
 
 .staff-payment-main {
-  max-width: 100%;
-  margin: 0;
-  padding: 84px 32px 100px 32px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 80px 24px 105px 24px;
   width: 100%;
   box-sizing: border-box;
   min-height: 100vh;
 }
 
 /* =========================================
-   STAFF PAYMENT HEADER
+   1. TOP STAFF PROFILE CARD (Centered Name & Phone)
 ========================================= */
-.staff-payment-header {
-  position: relative;
-  z-index: 10;
-
+.staff-top-profile-card {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 16px 20px;
+  box-shadow: 0 2px 10px rgba(2, 24, 97, 0.05);
+  border: 1px solid #e6ebf2;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
   flex-wrap: wrap;
-  gap: 1rem;
-
-  width: 100%;
-  min-height: 44px;
-
-  margin-top: 0;
-  margin-bottom: 1.25rem;
 }
 
-.staff-payment-header-left {
+.staff-top-header-left {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  flex: 1;
+  justify-content: flex-start;
   min-width: 0;
 }
 
-.staff-payment-header-icon {
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  border-radius: 12px;
-  background: rgba(37, 93, 206, 0.08);
+.staff-salary-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 9px;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  color: #021861;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.staff-salary-chip i {
   color: #255DCE;
+  font-size: 0.92rem;
+}
+
+.staff-salary-chip strong {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.staff-top-profile-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  text-align: center;
+}
+
+.staff-top-avatar-wrapper {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(37, 93, 206, 0.14);
+  border: 2px solid #dbeafe;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.35rem;
-  border: 1px solid rgba(37, 93, 206, 0.15);
-  box-shadow: 0 2px 6px rgba(37, 93, 206, 0.06);
+  background-color: #eff6ff;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.staff-payment-header-title {
-  margin: 0;
-  font-size: 1.35rem;
-  font-weight: 700;
-  color: #021861;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
+.staff-top-avatar-wrapper:hover {
+  transform: scale(1.05);
+  box-shadow: 0 6px 16px rgba(37, 93, 206, 0.22);
 }
 
-.staff-payment-header-subtitle {
-  margin: 3px 0 0 0;
-  font-size: 0.82rem;
-  color: #64748b;
-  font-weight: 500;
+.staff-top-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   display: block;
 }
 
-/* Close cross button on the right side */
+.staff-top-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #e0e7ff 0%, #dbeafe 100%);
+  color: #021861;
+  font-size: 1.25rem;
+  font-weight: 700;
+  user-select: none;
+}
+
+.staff-top-details {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.staff-top-name {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: #021861;
+  line-height: 1.2;
+  word-break: break-word;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.staff-top-name:hover {
+  color: #255DCE;
+}
+
+.staff-top-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.staff-top-meta-row i {
+  color: #255DCE;
+}
+
+.staff-top-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.staff-top-call-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: #f8fafc;
+  color: #021861;
+  border: 1px solid #cbd5e1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.staff-top-call-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #255DCE;
+  transform: translateY(-1px);
+}
+
 .staff-payment-close-btn {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 50%;
   border: 1px solid #e2e8f0;
-  background: #ffffff;
+  background: #f8fafc;
   color: #64748b;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.15rem;
+  font-size: 0.9rem;
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 1px 3px rgba(2, 24, 97, 0.04);
+  padding: 0;
 }
 
 .staff-payment-close-btn:hover {
   background: #fee2e2;
-  border-color: #fecaca;
+  border-color: #fca5a5;
   color: #dc2626;
   transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.15);
 }
 
 .staff-payment-close-btn:active {
   transform: scale(0.95);
 }
 
-
 /* =========================================
-   SUMMARY CARDS CONTAINER
+   2. COMPACT ATTENDANCE BUTTON (LEFT) & MONTHLY STATUS (RIGHT)
 ========================================= */
-
-.staff-payment-summary-cards {
-  width: 100%;
+.staff-attendance-split-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 0.85rem;
-  margin-bottom: 1.25rem;
+  grid-template-columns: minmax(225px, auto) minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 14px;
+  align-items: stretch;
 }
 
+.staff-attendance-calendar-trigger-box {
+  display: flex;
+}
+
+.staff-attendance-calendar-trigger-btn {
+  width: 100%;
+  min-width: 225px;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(2, 24, 97, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-sizing: border-box;
+}
+
+.staff-attendance-calendar-trigger-btn:hover {
+  border-color: #93c5fd;
+  background: #f8fbff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 93, 206, 0.1);
+}
+
+.staff-attendance-calendar-trigger-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.staff-attendance-trigger-icon {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #255DCE 0%, #021861 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.98rem;
+  box-shadow: 0 3px 8px rgba(37, 93, 206, 0.22);
+}
+
+.staff-attendance-trigger-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.staff-attendance-trigger-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #021861;
+  line-height: 1.2;
+}
+
+.staff-attendance-trigger-sub {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #64748b;
+  line-height: 1.25;
+}
+
+.staff-attendance-trigger-arrow {
+  font-size: 0.85rem;
+  color: #255DCE;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.staff-attendance-calendar-trigger-btn:hover .staff-attendance-trigger-arrow {
+  transform: translateX(3px);
+}
+
+/* Right Card: Compact Monthly Status */
+.staff-monthly-status-card {
+  width: 100%;
+  padding: 10px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(2, 24, 97, 0.04);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.staff-monthly-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.staff-monthly-status-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.staff-monthly-status-icon {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 7px;
+  background: rgba(5, 150, 105, 0.1);
+  color: #059669;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+}
+
+.staff-monthly-status-title-group h3 {
+  margin: 0 6px 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #021861;
+  display: inline;
+}
+
+.staff-monthly-status-title-group span {
+  display: inline;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.staff-monthly-rate-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 0.69rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.staff-monthly-status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.staff-status-stat-box {
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.staff-status-stat-box:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(2, 24, 97, 0.06);
+}
+
+.staff-status-stat-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.staff-status-stat-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staff-status-stat-icon {
+  font-size: 0.82rem;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.staff-status-stat-count {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 0;
+}
+
+.staff-status-stat-box.status-present {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.staff-status-stat-box.status-present .staff-status-stat-icon {
+  color: #059669;
+}
+
+.staff-status-stat-box.status-halfday {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.staff-status-stat-box.status-halfday .staff-status-stat-icon {
+  color: #d97706;
+}
+
+.staff-status-stat-box.status-absent {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+.staff-status-stat-box.status-absent .staff-status-stat-icon {
+  color: #dc2626;
+}
+
+.staff-status-stat-box.status-leave {
+  background: #eef2ff;
+  border-color: #c7d2fe;
+  color: #3730a3;
+}
+.staff-status-stat-box.status-leave .staff-status-stat-icon {
+  color: #6366f1;
+}
 
 /* =========================================
-   BASE SUMMARY CARD
+   3. THREE SUMMARY BOXES (Due, Advance, Accrued)
 ========================================= */
+.staff-payment-three-boxes {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
 
 .staff-payment-summary-card {
   position: relative;
-  min-height: 88px;
-  padding: 0.85rem 1rem;
+  min-height: 86px;
+  padding: 14px 16px;
   background: #ffffff;
-  border: 1px solid #e7eaf0;
+  border: 1px solid #e6ebf2;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(2, 24, 97, 0.04);
-
   display: flex;
   align-items: center;
-
-  transition:
-          transform 0.2s ease,
-          box-shadow 0.2s ease,
-          border-color 0.2s ease;
-
   overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-
-/* Subtle top accent */
 .staff-payment-summary-card::before {
   content: "";
   position: absolute;
@@ -156,942 +502,196 @@
   height: 3px;
 }
 
-
-/* Hover */
-.staff-payment-summary-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(2, 24, 97, 0.08);
-  border-color: #dce1e8;
+.staff-payment-due-card::before {
+  background: linear-gradient(90deg, #ef4444, #dc2626);
 }
 
+.staff-payment-advance-card::before {
+  background: linear-gradient(90deg, #3b82f6, #255DCE);
+}
 
-/* =========================================
-   CARD CONTENT
-========================================= */
+.staff-payment-accrued-card::before {
+  background: linear-gradient(90deg, #0ea5e9, #0284c7);
+}
+
+.staff-payment-summary-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(2, 24, 97, 0.08);
+  border-color: #d5deeb;
+}
 
 .staff-payment-card-content {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 12px;
 }
-
-
-/* =========================================
-   ICON
-========================================= */
 
 .staff-payment-icon {
   width: 42px;
   height: 42px;
   min-width: 42px;
-
   border-radius: 10px;
-
   display: flex;
   align-items: center;
   justify-content: center;
-
   font-size: 1.15rem;
 }
 
-
-/* Due icon */
 .staff-payment-icon-danger {
-  color: #DE1110;
-  background: rgba(222, 17, 16, 0.08);
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
 }
 
-
-/* Permission icon */
 .staff-payment-icon-primary {
   color: #255DCE;
-  background: rgba(37, 93, 206, 0.08);
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
 }
 
-/* Success icon */
-.staff-payment-icon-success {
-  color: #059669;
-  background: rgba(5, 150, 105, 0.08);
+.staff-payment-icon-accrued {
+  color: #0284c7;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
 }
-
-
-/* =========================================
-   CARD INFORMATION
-========================================= */
 
 .staff-payment-card-info {
   min-width: 0;
   flex: 1;
-
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 
-
 .staff-payment-summary-title {
   display: block;
-
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.45px;
   line-height: 1.2;
-
-  color: #021861;
-
-  margin-bottom: 0.2rem;
+  color: #64748b;
+  margin-bottom: 3px;
 }
-
 
 .staff-payment-summary-amount {
-  font-size: 1.35rem;
-  line-height: 1.2;
-  font-weight: 700;
+  font-size: 1.38rem;
+  line-height: 1.18;
+  font-weight: 800;
   letter-spacing: -0.02em;
-
-  color: #DE1110;
 }
-
 
 .staff-payment-card-subtitle {
   display: block;
-
-  margin-top: 0.2rem;
-
-  font-size: 0.68rem;
-  line-height: 1.25;
-
+  margin-top: 3px;
+  font-size: 0.71rem;
+  line-height: 1.3;
   color: #64748b;
-}
-
-
-/* =========================================
-   CARD ACCENTS
-========================================= */
-
-.staff-payment-due-card::before {
-  background: #DE1110;
-}
-
-.staff-payment-advance-card::before {
-  background: #255DCE;
-}
-
-.staff-payment-settled-card::before {
-  background: #16a34a;
-}
-
-.staff-payment-transactions-card::before {
-  background: #475569;
-}
-
-.staff-payment-attendance-card::before {
-  background: #059669;
-}
-
-
-/* =========================================
-   PERMISSION BUTTON
-========================================= */
-
-.staff-payment-permission-button {
-  flex-shrink: 0;
-
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  min-width: 90px;
-  height: 38px;
-
-  padding: 0 1rem;
-
-  border: 1px solid #255DCE;
-  border-radius: 8px;
-
-  background: #255DCE;
-  color: #ffffff;
-
-  font-size: 0.82rem;
-  font-weight: 600;
-
-  cursor: pointer;
-
-  transition:
-          background-color 0.2s ease,
-          border-color 0.2s ease,
-          box-shadow 0.2s ease,
-          transform 0.15s ease;
-}
-
-
-.staff-payment-permission-button:hover {
-  background: #021861;
-  border-color: #021861;
-
-  box-shadow: 0 4px 10px rgba(2, 24, 97, 0.22);
-}
-
-
-.staff-payment-permission-button:active {
-  transform: scale(0.97);
-}
-
-
-.staff-payment-permission-button:focus-visible {
-  outline: 3px solid rgba(37, 93, 206, 0.2);
-  outline-offset: 2px;
-}
-/* =========================================
-   CALENDAR CONTAINER
-========================================= */
-
-.staff-payment-calendar-container {
-  width: 100%;
-  padding: 1.25rem;
-
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 14px;
-
-  box-sizing: border-box;
-}
-
-
-/* =========================================
-   CALENDAR HEADER
-========================================= */
-
-.staff-payment-calendar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  gap: 1rem;
-
-  padding-bottom: 1rem;
-  margin-bottom: 1rem;
-
-  border-bottom: 1px solid #f1f5f9;
-}
-
-
-.staff-payment-calendar-title {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-
-.staff-payment-calendar-title-icon {
-  width: 40px;
-  height: 40px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  border-radius: 10px;
-
-  background: rgba(37, 93, 206, 0.08);
-  color: #255DCE;
-
-  font-size: 1.1rem;
-}
-
-
-.staff-payment-calendar-title h3 {
-  margin: 0;
-
-  font-size: 0.95rem;
-  font-weight: 700;
-
-  color: #021861;
-}
-
-
-.staff-payment-calendar-title span {
-  display: block;
-
-  margin-top: 2px;
-
-  font-size: 0.72rem;
-  color: #64748b;
-}
-
-
-/* =========================================
-   MONTH / YEAR CONTROLS
-========================================= */
-
-.staff-payment-calendar-controls {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-
-.staff-payment-calendar-select {
-  height: 36px;
-
-  min-width: 115px;
-
-  padding: 0 2rem 0 0.75rem;
-
-  border: 1px solid #dbe1e8;
-  border-radius: 7px;
-
-  background: #ffffff;
-  color: #021861;
-
-  font-size: 0.78rem;
-  font-weight: 600;
-
-  cursor: pointer;
-
-  outline: none;
-
-  transition: border-color 0.2s ease,
-  box-shadow 0.2s ease;
-}
-
-
-.staff-payment-year-select {
-  min-width: 85px;
-}
-
-
-.staff-payment-calendar-select:hover {
-  border-color: #255DCE;
-}
-
-
-.staff-payment-calendar-select:focus {
-  border-color: #255DCE;
-
-  box-shadow: 0 0 0 3px rgba(37, 93, 206, 0.15);
-}
-
-
-/* =========================================
-   CALENDAR GRID
-========================================= */
-
-.staff-payment-calendar-grid {
-  display: grid;
-
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-
-  gap: 5px;
-}
-
-
-/* =========================================
-   DAY HEADER
-========================================= */
-
-.staff-payment-calendar-day {
-  height: 32px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  font-size: 0.7rem;
-  font-weight: 700;
-
-  color: #021861;
-
-  text-transform: uppercase;
-}
-
-
-.staff-payment-weekend-day {
-  color: #64748b;
-}
-
-
-/* =========================================
-   DATE
-========================================= */
-
-.staff-payment-calendar-date {
-  width: 100%;
-  height: 38px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  border: 1px solid transparent;
-  border-radius: 7px;
-
-  background: #f8fafc;
-  color: #021861;
-
-  font-size: 0.78rem;
-  font-weight: 600;
-
-  cursor: pointer;
-
-  transition:
-          background-color 0.15s ease,
-          border-color 0.15s ease,
-          color 0.15s ease,
-          transform 0.15s ease;
-}
-
-
-button.staff-payment-calendar-date {
-  font-family: inherit;
-}
-
-
-.staff-payment-calendar-date:hover {
-  background: rgba(37, 93, 206, 0.08);
-  border-color: #255DCE;
-
-  color: #255DCE;
-
-  transform: translateY(-1px);
-}
-
-
-.staff-payment-empty-date {
-  background: transparent;
-  cursor: default;
-}
-
-
-.staff-payment-empty-date:hover {
-  background: transparent;
-  border-color: transparent;
-  transform: none;
-}
-
-
-/* =========================================
-   SELECTED DATE
-========================================= */
-
-.staff-payment-selected-date {
-  background: #255DCE !important;
-  border-color: #255DCE !important;
-
-  color: #ffffff !important;
-
-  box-shadow: 0 3px 8px rgba(37, 93, 206, 0.25);
-}
-
-
-.staff-payment-selected-date:hover {
-  background: #021861 !important;
-  color: #ffffff !important;
-}
-
-
-/* =========================================
-   ATTENDANCE STATUS DATES & LEGEND
-========================================= */
-
-.staff-payment-calendar-date.attendance-present {
-  background-color: #059669 !important;
-  border-color: #059669 !important;
-  color: #ffffff !important;
-}
-
-.staff-payment-calendar-date.attendance-half_day,
-.staff-payment-calendar-date.attendance-half-day {
-  background-color: #d97706 !important;
-  border-color: #d97706 !important;
-  color: #ffffff !important;
-}
-
-.staff-payment-calendar-date.attendance-absent {
-  background-color: #dc2626 !important;
-  border-color: #dc2626 !important;
-  color: #ffffff !important;
-}
-
-.staff-payment-calendar-date.attendance-leave {
-  background-color: #6366f1 !important;
-  border-color: #6366f1 !important;
-  color: #ffffff !important;
-}
-
-/* Hover on attendance marked dates */
-.staff-payment-calendar-date.attendance-present:hover {
-  background-color: #047857 !important;
-  border-color: #047857 !important;
-  color: #ffffff !important;
-}
-
-.staff-payment-calendar-date.attendance-half_day:hover,
-.staff-payment-calendar-date.attendance-half-day:hover {
-  background-color: #b45309 !important;
-  border-color: #b45309 !important;
-  color: #ffffff !important;
-}
-
-.staff-payment-calendar-date.attendance-absent:hover {
-  background-color: #b91c1c !important;
-  border-color: #b91c1c !important;
-  color: #ffffff !important;
-}
-
-.staff-payment-calendar-date.attendance-leave:hover {
-  background-color: #4f46e5 !important;
-  border-color: #4f46e5 !important;
-  color: #ffffff !important;
-}
-
-/* Selected state for attendance-marked dates: keep status background but show distinct selection ring */
-.staff-payment-calendar-date.staff-payment-selected-date[data-has-attendance="true"] {
-  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4.5px #255DCE, 0 4px 10px rgba(0, 0, 0, 0.25) !important;
-  transform: scale(1.05);
-  z-index: 2;
-}
-
-.staff-payment-calendar-date.staff-payment-selected-date[data-has-attendance="true"]:hover {
-  filter: brightness(0.93);
-}
-
-/* Calendar Legend */
-.staff-payment-calendar-legend {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 1.1rem;
-  margin-top: 0.85rem;
-  padding: 0.55rem 0.85rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-}
-
-.staff-payment-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #334155;
-}
-
-.staff-payment-legend-color {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  display: inline-block;
-  flex-shrink: 0;
-}
-
-
-/* =========================================
-   ATTENDANCE SECTION
-========================================= */
-
-.staff-payment-attendance-section {
-  margin-top: 1.25rem;
-  padding-top: 1rem;
-
-  border-top: 1px solid #f1f5f9;
-}
-
-
-.staff-payment-section-label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-
-  margin-bottom: 0.65rem;
-
-  font-size: 0.75rem;
-  font-weight: 700;
-
-  color: #021861;
-}
-
-
-.staff-payment-section-label i {
-  color: #255DCE;
-}
-
-
-/* =========================================
-   ATTENDANCE OPTIONS
-========================================= */
-
-.staff-payment-attendance-status {
-  display: grid;
-
-  grid-template-columns: repeat(4, 1fr);
-
-  gap: 0.6rem;
-}
-
-
-.staff-payment-status-item {
-  position: relative;
-
-  cursor: pointer;
-}
-
-
-.staff-payment-radio-button {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-
-.staff-payment-status-label {
-  width: 100%;
-  min-height: 38px;
-
-  box-sizing: border-box;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  gap: 0.35rem;
-
-  padding: 0.45rem 0.6rem;
-
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-
-  background: #ffffff;
-
-  color: #021861;
-
-  font-size: 0.72rem;
-  font-weight: 600;
-
-  transition: all 0.2s ease;
-}
-
-
-.staff-payment-status-label:hover {
-  border-color: #255DCE;
-  background: #f8fafc;
-}
-
-
-.staff-payment-radio-button:checked
-+ .staff-payment-status-label {
-  border-color: #255DCE;
-  background: rgba(37, 93, 206, 0.08);
-  color: #255DCE;
-
-  box-shadow: 0 0 0 2px rgba(37, 93, 206, 0.15);
-}
-
-
-/* =========================================
-   BOTTOM CONTROLS
-========================================= */
-
-.staff-payment-bottom-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  gap: 0.75rem;
-
-  margin-top: 1rem;
-  padding-top: 1rem;
-
-  border-top: 1px solid #f1f5f9;
-}
-
-
-.staff-payment-date-input-wrapper {
-  position: relative;
-
-  display: flex;
-  align-items: center;
-}
-
-
-.staff-payment-date-input-wrapper i {
-  position: absolute;
-  left: 0.75rem;
-
-  color: #255DCE;
-
-  font-size: 0.85rem;
-
-  pointer-events: none;
-}
-
-
-.staff-payment-date-picker {
-  height: 38px;
-
-  min-width: 160px;
-
-  padding: 0 0.75rem 0 2.2rem;
-
-  border: 1px solid #dbe1e8;
-  border-radius: 8px;
-
-  background: #ffffff;
-
-  color: #021861;
-
-  font-size: 0.75rem;
-  font-weight: 500;
-
-  outline: none;
-
-  transition: border-color 0.2s ease,
-  box-shadow 0.2s ease;
-}
-
-
-.staff-payment-date-picker:focus {
-  border-color: #255DCE;
-
-  box-shadow: 0 0 0 3px rgba(37, 93, 206, 0.15);
-}
-
-
-/* =========================================
-   VIEW SUMMARY BUTTON
-========================================= */
-
-.staff-payment-view-summary-button {
-  height: 38px;
-
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  gap: 0.35rem;
-
-  padding: 0 1rem;
-
-  border: 1px solid #255DCE;
-  border-radius: 8px;
-
-  background: #255DCE;
-  color: #ffffff;
-
-  font-size: 0.75rem;
-  font-weight: 600;
-
-  cursor: pointer;
-
-  transition:
-          background-color 0.2s ease,
-          box-shadow 0.2s ease,
-          transform 0.15s ease;
-}
-
-
-.staff-payment-view-summary-button:hover {
-  background: #021861;
-
-  box-shadow: 0 4px 10px rgba(2, 24, 97, 0.2);
-}
-
-
-.staff-payment-view-summary-button:active {
-  transform: scale(0.97);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* =========================================
-   SALARY / PAYMENT HISTORY CARD
+   4. SALARY TRANSACTIONS SECTION
 ========================================= */
-
-/* =========================================
-   STAFF PAYMENT HISTORY CARD (MAIN CONTAINER)
-========================================= */
-
 .staff-payment-history-card {
-  margin-top: 1rem;
-  padding: 1.5rem;
-
+  padding: 18px 20px;
   background: #ffffff;
-  border: 1px solid rgba(2, 24, 97, 0.08);
-  border-radius: 20px;
-
-  box-shadow: 0 12px 35px rgba(2, 24, 97, 0.08);
-
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid #e6ebf2;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(2, 24, 97, 0.05);
   position: relative;
   overflow: hidden;
 }
 
-.staff-payment-history-card::before {
+.staff-payment-history-header {
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #f1f5f9;
+  position: relative;
+}
+
+.staff-payment-history-header::after {
   content: "";
   position: absolute;
-  top: 0;
+  bottom: -1px;
   left: 0;
-  right: 0;
-  height: 4px;
-
+  width: 56px;
+  height: 2px;
+  border-radius: 1px;
   background: linear-gradient(90deg, #255DCE, #021861);
-
-  transform: scaleX(0);
-  transition: transform 0.3s ease;
-}
-
-.staff-payment-history-card:hover::before {
-  transform: scaleX(1);
-}
-
-.staff-payment-history-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 16px 45px rgba(2, 24, 97, 0.12);
-}
-
-
-/* =========================================
-   HEADER
-========================================= */
-
-.staff-payment-history-header {
-  padding-bottom: 1rem;
-  margin-bottom: 1.25rem;
-
-  border-bottom: 2px solid #e9ecef;
-  position: relative;
 }
 
 .staff-payment-history-title {
   display: flex;
   align-items: center;
-
-  gap: 0.75rem;
+  gap: 10px;
 }
 
 .staff-payment-history-title > i {
-  font-size: 1.5rem;
+  font-size: 1.3rem;
   color: #255DCE;
 }
 
 .staff-payment-history-title h3 {
   margin: 0;
-
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 700;
-
   color: #021861;
 }
 
 .staff-payment-history-title span {
   display: block;
-
-  margin-top: 3px;
-
-  font-size: 0.8rem;
+  margin-top: 2px;
+  font-size: 0.76rem;
   font-weight: 500;
-
   color: #64748b;
 }
 
-/* Accent Line under Header */
-
-.staff-payment-history-header::after {
-  content: "";
-
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-
-  width: 60px;
-  height: 2px;
-
-  border-radius: 1px;
-
-  background: linear-gradient(90deg, #255DCE, #021861);
+.staff-payment-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-
-/* =========================================
-   PAYMENT ITEM (TRANSACTION CARD)
-========================================= */
+.staff-payment-empty-state {
+  padding: 32px 16px;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.88rem;
+  background: #f8fafc;
+  border-radius: 10px;
+  border: 1px dashed #cbd5e1;
+}
 
 .staff-payment-history-item {
   position: relative;
-
   display: flex;
   align-items: center;
   justify-content: space-between;
-
-  gap: 1rem;
-
-  padding: 0.75rem 1rem;
-
-  margin-bottom: 0.75rem;
-
-  background: linear-gradient(135deg, #f8f9fa, #e9ecef);
-
-  border: 1px solid #e9ecef;
-  border-radius: 12px;
-
-  cursor: pointer;
-
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-
-  overflow: hidden;
-}
-
-.staff-payment-history-item::before {
-  content: "";
-
-  position: absolute;
-  top: 0;
-  left: 0;
-
-  width: 100%;
-  height: 100%;
-
-  background: linear-gradient(
-          135deg,
-          rgba(37, 93, 206, 0.05),
-          rgba(2, 24, 97, 0.05)
-  );
-
-  transform: scaleX(0);
-  transform-origin: left;
-
-  transition: transform 0.3s ease;
-}
-
-.staff-payment-history-item:hover::before {
-  transform: scaleX(1);
+  gap: 14px;
+  padding: 12px 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  transition: all 0.2s ease;
 }
 
 .staff-payment-history-item:hover {
-  border-color: #255DCE;
-
-  transform: translateY(-2px) scale(1.01);
-
-  box-shadow: 0 8px 25px rgba(2, 24, 97, 0.1);
+  border-color: #93c5fd;
+  background: #fafcff;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 15px rgba(2, 24, 97, 0.06);
 }
-
-
-/* =========================================
-   DETAILS (TRANSACTION INFO)
-========================================= */
 
 .staff-payment-history-details {
   flex: 1;
-
   display: flex;
   flex-direction: column;
-
-  gap: 0.35rem;
-
-  position: relative;
-  z-index: 2;
+  gap: 5px;
+  min-width: 0;
 }
 
 .staff-payment-history-top-row {
@@ -1099,187 +699,96 @@ button.staff-payment-calendar-date {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  margin-bottom: 0.35rem;
-  gap: 0.5rem;
+  margin-bottom: 4px;
+  gap: 8px;
 }
 
 .staff-payment-history-row {
   display: flex;
   align-items: center;
-
-  margin-bottom: 0.15rem;
+  gap: 8px;
 }
 
 .staff-payment-history-label {
-  width: 130px;
-
-  display: flex;
+  width: 128px;
+  min-width: 128px;
+  display: inline-flex;
   align-items: center;
-
-  gap: 0.5rem;
-
-  font-size: 0.875rem;
+  gap: 6px;
+  font-size: 0.8rem;
   font-weight: 600;
-
   color: #64748b;
 }
 
 .staff-payment-history-label i {
-  width: 16px;
-
+  width: 15px;
   text-align: center;
-
   color: #255DCE;
 }
 
 .staff-payment-history-value {
-  font-size: 0.875rem;
+  font-size: 0.82rem;
   font-weight: 500;
-
   color: #021861;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
-
-/* =========================================
-   PAYMENT STATUS BADGES (DUE / PAID)
-========================================= */
+.staff-payment-mode-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid #bfdbfe;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
 
 .staff-payment-due {
   display: inline-block;
-
-  padding: 0.25rem 0.75rem;
-
-  border-radius: 8px;
-
-  background: linear-gradient(135deg, #DE1110, #a80b0a);
-  color: #ffffff !important;
-
-  font-size: 0.75rem;
-  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.1);
+  color: #dc2626;
+  border: 1px solid rgba(220, 38, 38, 0.22);
+  font-size: 0.7rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
 }
 
 .staff-payment-paid {
   display: inline-block;
-
-  padding: 0.25rem 0.75rem;
-
-  border-radius: 8px;
-
-  background: linear-gradient(135deg, #255DCE, #021861);
-  color: #ffffff !important;
-
-  font-size: 0.75rem;
-  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(37, 93, 206, 0.1);
+  color: #255DCE;
+  border: 1px solid rgba(37, 93, 206, 0.22);
+  font-size: 0.7rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.3px;
 }
-
-
-/* =========================================
-   RIGHT SIDE AMOUNT (PAYMENT DISPLAY)
-========================================= */
 
 .staff-payment-history-total {
-  position: relative;
-  z-index: 2;
-
-  padding: 0.35rem 0.75rem;
-
+  padding: 4px 12px;
   text-align: center;
-
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 700;
-
-  border-radius: 6px;
-
-  /* Matches modern current-amount highlight */
-  color: #DE1110;
-  border: 1px solid #DE1110;
-  background: rgba(222, 17, 16, 0.1);
-
-  transition: all 0.3s ease;
+  border-radius: 7px;
+  color: #dc2626;
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  background: rgba(220, 38, 38, 0.08);
+  white-space: nowrap;
 }
 
-/* Paid state styling for total badge */
 .staff-payment-history-item:has(.staff-payment-paid) .staff-payment-history-total {
   color: #255DCE;
-  border-color: #255DCE;
-  background: rgba(37, 93, 206, 0.1);
-}
-
-
-/* =========================================
-   FOOTER & ACTION BUTTONS
-========================================= */
-
-.staff-payment-history-footer {
-  display: flex;
-  justify-content: flex-end;
-
-  padding-top: 1rem;
-  margin-top: 0.5rem;
-}
-
-.staff-payment-add-payment-button {
-  padding: 0.75rem 1.5rem;
-
-  background: linear-gradient(135deg, #255DCE, #021861);
-  color: #ffffff;
-
-  border: none;
-  border-radius: 12px;
-
-  font-size: 0.875rem;
-  font-weight: 600;
-
-  cursor: pointer;
-
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-
-  position: relative;
-  overflow: hidden;
-
-  box-shadow: 0 4px 15px rgba(37, 93, 206, 0.3);
-
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.staff-payment-add-payment-button::before {
-  content: "";
-
-  position: absolute;
-  top: 0;
-  left: -100%;
-
-  width: 100%;
-  height: 100%;
-
-  background: linear-gradient(
-          90deg,
-          transparent,
-          rgba(255, 255, 255, 0.2),
-          transparent
-  );
-
-  transition: left 0.5s;
-}
-
-.staff-payment-add-payment-button:hover::before {
-  left: 100%;
-}
-
-.staff-payment-add-payment-button:hover {
-  transform: translateY(-2px);
-
-  box-shadow: 0 6px 20px rgba(37, 93, 206, 0.4);
-}
-
-.staff-payment-add-payment-button:active {
-  transform: translateY(0) scale(0.98);
+  border-color: rgba(37, 93, 206, 0.25);
+  background: rgba(37, 93, 206, 0.08);
 }
 
 /* =========================================
@@ -1287,18 +796,18 @@ button.staff-payment-calendar-date {
 ========================================= */
 .staff-payment-sticky-add-button {
   position: fixed;
-  bottom: 32px;
-  right: 32px;
+  bottom: 26px;
+  right: 26px;
   z-index: 999;
   background: linear-gradient(135deg, #255DCE 0%, #021861 100%);
   color: #ffffff;
   border: none;
-  padding: 13px 24px;
+  padding: 12px 22px;
   border-radius: 50px;
   cursor: pointer;
   font-weight: 600;
   font-size: 14px;
-  box-shadow: 0 8px 24px rgba(2, 24, 97, 0.35);
+  box-shadow: 0 8px 24px rgba(2, 24, 97, 0.32);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -1312,8 +821,8 @@ button.staff-payment-calendar-date {
 
 .staff-payment-sticky-add-button:hover {
   background: linear-gradient(135deg, #1f4cb0 0%, #011043 100%);
-  box-shadow: 0 12px 30px rgba(2, 24, 97, 0.5);
-  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 12px 28px rgba(2, 24, 97, 0.45);
+  transform: translateY(-2px) scale(1.02);
   color: #ffffff;
 }
 
@@ -1321,339 +830,37 @@ button.staff-payment-calendar-date {
   transform: translateY(0) scale(0.98);
 }
 
-
 /* =========================================
-   STAFF PAYMENT HEADER ACTIONS
-========================================= */
-.staff-payment-header-actions {
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.staff-payment-btn-attendance {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.6rem 1.15rem;
-  border-radius: 8px;
-  background-color: #0dcaf0;
-  color: #021861;
-  border: 1px solid rgba(13, 202, 240, 0.4);
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.staff-payment-btn-attendance:hover {
-  background-color: #0baccc;
-  box-shadow: 0 4px 12px rgba(13, 202, 240, 0.3);
-}
-
-.staff-payment-btn-attendance:active {
-  transform: scale(0.97);
-}
-
-/* =========================================
-   STAFF PROFILE & NOTES BANNER
-========================================= */
-.staff-profile-notes-banner {
-  background: #ffffff;
-  border-radius: 16px;
-  padding: 1.25rem 1.5rem;
-  margin-bottom: 1.25rem;
-  box-shadow: 0 4px 15px rgba(2, 24, 97, 0.05);
-  border: 1px solid #e2e8f0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.staff-profile-header-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.staff-profile-user-info {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  min-width: 0;
-  flex: 1;
-}
-
-.staff-profile-avatar {
-  width: 52px;
-  height: 52px;
-  min-width: 52px;
-  border-radius: 50%;
-  background-color: #e0e7ff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #4338ca;
-  font-size: 1.5rem;
-  overflow: hidden;
-  border: 2px solid #c7d2fe;
-}
-
-.staff-profile-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.staff-profile-meta {
-  min-width: 0;
-  flex: 1;
-}
-
-.staff-profile-name {
-  margin: 0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #021861;
-  line-height: 1.25;
-  word-break: break-word;
-}
-
-.staff-profile-contact-list {
-  display: flex;
-  gap: 1rem;
-  margin-top: 4px;
-  font-size: 0.82rem;
-  color: #64748b;
-  flex-wrap: wrap;
-}
-
-.staff-profile-contact-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.staff-profile-contact-item i {
-  color: #255DCE;
-}
-
-.staff-profile-quick-actions {
-  display: flex;
-  gap: 0.6rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.staff-profile-btn-attendance {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 8px;
-  border: 1px solid #10b981;
-  background: #ecfdf5;
-  color: #065f46;
-  font-weight: 600;
-  font-size: 0.82rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.staff-profile-btn-attendance:hover {
-  background: #d1fae5;
-  border-color: #059669;
-}
-
-.staff-profile-btn-notes {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.85rem;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
-  font-weight: 600;
-  font-size: 0.82rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.staff-profile-btn-notes:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
-}
-
-/* Staff Notes Content Box */
-.staff-profile-notes-box {
-  background: #f8fafc;
-  border-radius: 10px;
-  padding: 0.85rem 1.15rem;
-  border: 1px solid #e2e8f0;
-}
-
-.staff-profile-notes-box-header {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 6px;
-}
-
-.staff-profile-notes-box-header span {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #334155;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.staff-profile-notes-text {
-  margin: 0;
-  font-size: 0.875rem;
-  line-height: 1.45;
-  word-break: break-word;
-}
-
-.staff-profile-notes-textarea {
-  width: 100%;
-  padding: 0.75rem;
-  border-radius: 8px;
-  border: 1px solid #94a3b8;
-  font-size: 0.875rem;
-  outline: none;
-  box-sizing: border-box;
-  font-family: inherit;
-}
-
-.staff-profile-notes-textarea:focus {
-  border-color: #255DCE;
-  box-shadow: 0 0 0 3px rgba(37, 93, 206, 0.15);
-}
-
-.staff-profile-notes-actions {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: flex-end;
-  margin-top: 0.5rem;
-}
-
-/* Quick Attendance Bar */
-.staff-attendance-quick-bar {
-  margin-top: 0.25rem;
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 0.85rem 1rem;
-  border: 1px solid #e2e8f0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.staff-attendance-today-section {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  flex-wrap: wrap;
-}
-
-.staff-attendance-today-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-weight: 700;
-  font-size: 0.85rem;
-  color: #021861;
-}
-
-.staff-attendance-today-label i {
-  color: #059669;
-}
-
-.staff-attendance-mark-btns {
-  display: flex;
-  gap: 0.35rem;
-  flex-wrap: wrap;
-}
-
-.staff-attendance-mark-btn {
-  padding: 0.25rem 0.55rem;
-  border-radius: 6px;
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-
-.staff-attendance-monthly-stats {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  font-size: 0.8rem;
-  flex-wrap: wrap;
-}
-
-.staff-attendance-calendar-link {
-  border: none;
-  background: transparent;
-  color: #255DCE;
-  font-weight: 600;
-  font-size: 0.8rem;
-  cursor: pointer;
-  text-decoration: underline;
-  padding: 0;
-  white-space: nowrap;
-}
-
-/* Top row inside transaction items for clean header layout */
-.staff-payment-history-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin-bottom: 0.35rem;
-}
-
-/* =========================================
-   ATTENDANCE MODAL OVERLAY & CONTENT
+   ATTENDANCE CALENDAR POPUP MODAL
 ========================================= */
 .staff-payment-attendance-modal-overlay {
   position: fixed;
   inset: 0;
-  background-color: rgba(2, 24, 97, 0.5);
+  background-color: rgba(2, 24, 97, 0.52);
   backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 1050;
-  padding: 1rem;
+  padding: 16px;
   box-sizing: border-box;
+  overscroll-behavior: contain;
 }
 
 .staff-payment-attendance-modal-content {
   background: #ffffff;
   border-radius: 16px;
   width: 100%;
-  max-width: 600px;
-  max-height: 90vh;
+  max-width: 580px;
+  max-height: 92vh;
+  max-height: 92dvh;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   position: relative;
-  padding: 1.35rem;
-  box-shadow: 0 15px 35px rgba(2, 24, 97, 0.2);
+  padding: 20px;
+  box-shadow: 0 20px 45px rgba(2, 24, 97, 0.24);
   border: 1px solid #e2e8f0;
   box-sizing: border-box;
 }
@@ -1662,302 +869,620 @@ button.staff-payment-calendar-date {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1rem;
+  gap: 12px;
+  margin-bottom: 14px;
   border-bottom: 1px solid #f1f5f9;
-  padding-bottom: 0.75rem;
+  padding-bottom: 12px;
+}
+
+.staff-payment-calendar-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.staff-payment-calendar-title-icon {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(37, 93, 206, 0.08);
+  color: #255DCE;
+  font-size: 1.05rem;
+}
+
+.staff-payment-calendar-title h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #021861;
+}
+
+.staff-payment-calendar-title span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.74rem;
+  color: #64748b;
 }
 
 .staff-payment-modal-close {
-  border: none;
+  border: 1px solid #e2e8f0;
   background: #f8fafc;
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   color: #64748b;
-  font-size: 1.1rem;
+  font-size: 0.92rem;
   line-height: 1;
   transition: all 0.2s ease;
 }
 
 .staff-payment-modal-close:hover {
   background: #fee2e2;
-  color: #DE1110;
+  border-color: #fca5a5;
+  color: #dc2626;
 }
 
+.staff-payment-calendar-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.staff-modal-calendar-controls {
+  margin-bottom: 14px;
+  justify-content: space-between;
+}
+
+.staff-calendar-nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #dbe1e8;
+  background: #ffffff;
+  color: #021861;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.staff-calendar-nav-btn:hover {
+  border-color: #255DCE;
+  color: #255DCE;
+  background: rgba(37, 93, 206, 0.06);
+}
+
+.staff-calendar-today-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(37, 93, 206, 0.25);
+  background: rgba(37, 93, 206, 0.08);
+  color: #255DCE;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.staff-calendar-today-btn:hover {
+  background: #255DCE;
+  color: #ffffff;
+}
+
+.staff-payment-calendar-select {
+  height: 34px;
+  min-width: 112px;
+  padding: 0 10px;
+  border: 1px solid #dbe1e8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #021861;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.staff-payment-year-select {
+  min-width: 78px;
+}
+
+.staff-payment-calendar-select:hover,
+.staff-payment-calendar-select:focus {
+  border-color: #255DCE;
+}
+
+.staff-payment-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.staff-payment-calendar-day {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #021861;
+  text-transform: uppercase;
+}
+
+.staff-payment-weekend-day {
+  color: #64748b;
+}
+
+.staff-payment-calendar-date {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #021861;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  position: relative;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.staff-payment-calendar-date:hover {
+  background: rgba(37, 93, 206, 0.08);
+  border-color: #255DCE;
+  color: #255DCE;
+  transform: translateY(-1px);
+}
+
+.staff-payment-empty-date {
+  background: transparent;
+  cursor: default;
+}
+
+.staff-payment-empty-date:hover {
+  background: transparent;
+  border-color: transparent;
+  transform: none;
+}
+
+.staff-payment-today-date {
+  border-color: #93c5fd;
+}
+
+.staff-payment-selected-date {
+  background: #255DCE !important;
+  border-color: #255DCE !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 8px rgba(37, 93, 206, 0.25);
+}
+
+.staff-payment-selected-date:hover {
+  background: #021861 !important;
+  color: #ffffff !important;
+}
+
+/* Attendance Status Colors on Calendar Dates */
+.staff-payment-calendar-date.attendance-present {
+  background-color: #059669 !important;
+  border-color: #059669 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.staff-payment-calendar-date.attendance-half-day,
+.staff-payment-calendar-date.attendance-half_day {
+  background-color: #d97706 !important;
+  border-color: #d97706 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.staff-payment-calendar-date.attendance-absent {
+  background-color: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.staff-payment-calendar-date.attendance-leave {
+  background-color: #6366f1 !important;
+  border-color: #6366f1 !important;
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+.staff-payment-calendar-date.staff-payment-selected-date[data-has-attendance="true"] {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #255DCE, 0 4px 10px rgba(0, 0, 0, 0.2) !important;
+  transform: scale(1.04);
+  z-index: 2;
+}
+
+/* Calendar Legend */
+.staff-payment-calendar-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.staff-payment-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.staff-payment-legend-color {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* Modal Attendance Editor */
+.staff-payment-attendance-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.staff-payment-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #021861;
+}
+
+.staff-payment-section-label i {
+  color: #255DCE;
+}
+
+.staff-selected-status-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+  letter-spacing: 0.2px;
+}
+
+.staff-payment-attendance-status {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.staff-payment-status-item {
+  position: relative;
+  cursor: pointer;
+}
+
+.staff-payment-radio-button {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.staff-payment-status-label {
+  width: 100%;
+  min-height: 36px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #021861;
+  font-size: 0.74rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.staff-payment-status-label:hover {
+  border-color: #255DCE;
+  background: #f8fafc;
+}
+
+.staff-modal-note-group {
+  margin-top: 14px;
+}
+
+.staff-modal-note-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.staff-inline-note-input {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: #021861;
+  background: #ffffff;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.staff-inline-note-input:focus {
+  border-color: #255DCE;
+  box-shadow: 0 0 0 3px rgba(37, 93, 206, 0.12);
+}
+
+.staff-payment-bottom-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.staff-payment-date-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.staff-payment-date-input-wrapper i {
+  position: absolute;
+  left: 12px;
+  color: #255DCE;
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.staff-payment-date-picker {
+  height: 38px;
+  min-width: 155px;
+  padding: 0 12px 0 34px;
+  border: 1px solid #dbe1e8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #021861;
+  font-size: 0.78rem;
+  font-weight: 600;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.staff-payment-date-picker:focus {
+  border-color: #255DCE;
+  box-shadow: 0 0 0 3px rgba(37, 93, 206, 0.15);
+}
+
+.staff-modal-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.staff-modal-cancel-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.staff-modal-cancel-btn:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.staff-inline-save-btn {
+  height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #255DCE, #021861);
+  color: #ffffff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.staff-inline-save-btn:hover:not(:disabled) {
+  box-shadow: 0 4px 12px rgba(37, 93, 206, 0.3);
+  transform: translateY(-1px);
+}
+
+.staff-inline-save-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
 
 /* =========================================
-   COMPREHENSIVE RESPONSIVE DESIGN
+   RESPONSIVE DESIGN (All Browsers & Viewports)
 ========================================= */
+@media (max-width: 1100px) {
+  .staff-top-profile-card {
+    justify-content: center;
+    gap: 12px;
+  }
 
-/* Tablets & Small Desktops (<= 1200px) */
-@media (max-width: 1200px) {
-  .staff-payment-summary-cards {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.75rem;
+  .staff-top-header-left {
+    order: 2;
+    flex: 0 0 auto;
+  }
+
+  .staff-top-profile-info {
+    order: 1;
+    flex: 1 1 100%;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .staff-top-header-right {
+    order: 3;
+    flex: 0 0 auto;
+    justify-content: center;
   }
 }
 
-/* Tablets & Small Desktops (<= 992px) */
+@media (max-width: 1024px) {
+  .staff-payment-three-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .staff-payment-summary-card:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 992px) {
   .staff-payment-main {
-    padding: 76px 20px 85px 20px;
+    padding: 74px 18px 95px 18px;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
-  .staff-payment-summary-cards {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.65rem;
+  .staff-attendance-split-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .staff-attendance-calendar-trigger-btn {
+    min-width: 0;
   }
 }
 
-/* Mobile & Tablet Portrait (<= 768px) */
 @media (max-width: 768px) {
   .staff-payment-main {
-    padding: 72px 14px 80px 14px;
+    padding: 68px 14px 90px 14px;
   }
 
-  /* Header */
-  .staff-payment-header {
-    margin-bottom: 1rem;
-    gap: 0.75rem;
-  }
-
-  .staff-payment-header-left {
-    width: 100%;
-  }
-
-  .staff-payment-header-actions {
-    width: 100%;
-    justify-content: flex-end;
-    gap: 0.65rem;
-  }
-
-  .staff-payment-btn-attendance {
-    flex: 1;
-    justify-content: center;
-    font-size: 0.8rem;
-    padding: 0.55rem 0.85rem;
-    height: 38px;
-    box-sizing: border-box;
-  }
-
-  .staff-payment-close-btn {
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    font-size: 1.05rem;
-    flex-shrink: 0;
-  }
-
-  .staff-payment-sticky-add-button {
-    bottom: 20px;
-    right: 20px;
-    padding: 11px 18px;
-    font-size: 13px;
-  }
-
-  /* Staff Profile Banner */
-  .staff-profile-notes-banner {
-    padding: 1rem;
-    border-radius: 12px;
-    margin-bottom: 0.85rem;
-    gap: 0.85rem;
-  }
-
-  .staff-profile-header-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.75rem;
-  }
-
-  .staff-profile-quick-actions {
-    width: 100%;
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .staff-profile-btn-attendance {
-    width: 100%;
-    justify-content: center;
-    padding: 0.45rem 0.5rem;
-    font-size: 0.78rem;
-  }
-
-  /* Quick Attendance Bar */
-  .staff-attendance-quick-bar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.65rem;
-    padding: 0.75rem;
-  }
-
-  .staff-attendance-today-section {
-    width: 100%;
+  .staff-top-profile-card {
+    padding: 14px 16px;
+    gap: 12px;
     justify-content: space-between;
   }
 
-  .staff-attendance-mark-btns {
+  .staff-top-header-left {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .staff-top-header-right {
+    order: 2;
+    flex: 0 0 auto;
+  }
+
+  .staff-top-profile-info {
+    order: 3;
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 0.35rem;
+    padding-top: 8px;
+    padding-bottom: 0;
+    border-top: 1px solid #f1f5f9;
+    border-bottom: none;
   }
 
-  .staff-attendance-mark-btn {
-    text-align: center;
-    padding: 0.3rem 0.2rem;
-    font-size: 0.72rem;
+  .staff-inline-note-input,
+  .staff-payment-calendar-select,
+  .staff-payment-date-picker {
+    font-size: 16px;
   }
 
-  .staff-attendance-monthly-stats {
-    width: 100%;
-    font-size: 0.76rem;
-    gap: 0.45rem 0.65rem;
+  .staff-payment-close-btn,
+  .staff-payment-modal-close {
+    min-height: 34px !important;
   }
 
-  /* Summary Cards - 2 Column Grid on Mobile */
-  .staff-payment-summary-cards {
+  .staff-monthly-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .staff-payment-three-boxes {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .staff-payment-attendance-status {
     grid-template-columns: repeat(2, 1fr);
-    gap: 0.55rem;
-    margin-bottom: 0.85rem;
   }
 
-  .staff-payment-summary-cards > :nth-child(5):last-child {
-    grid-column: span 2;
-  }
-
-  .staff-payment-summary-card {
-    min-height: unset;
-    padding: 0.7rem 0.85rem;
-    border-radius: 10px;
-  }
-
-  .staff-payment-card-content {
-    gap: 0.75rem;
-  }
-
-  .staff-payment-icon {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    border-radius: 8px;
-    font-size: 1.15rem;
-  }
-
-  .staff-payment-summary-title {
-    font-size: 0.76rem;
-    margin-bottom: 2px;
-  }
-
-  .staff-payment-summary-amount {
-    font-size: 1.25rem;
-  }
-
-  .staff-payment-card-subtitle {
-    font-size: 0.7rem;
-    margin-top: 2px;
-  }
-
-  .staff-payment-permission-button {
-    min-width: 76px;
-    height: 34px;
-    padding: 0 0.65rem;
-    font-size: 0.76rem;
-  }
-
-  /* Payment History Card */
   .staff-payment-history-card {
-    padding: 1rem;
-    border-radius: 14px;
-    margin-top: 0.5rem;
-  }
-
-  .staff-payment-history-header {
-    padding-bottom: 0.65rem;
-    margin-bottom: 0.85rem;
-  }
-
-  .staff-payment-history-title h3 {
-    font-size: 1.05rem;
-  }
-
-  .staff-payment-history-title span {
-    font-size: 0.75rem;
-  }
-
-  .staff-payment-history-item {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.5rem;
-    padding: 0.75rem;
-    border-radius: 10px;
-  }
-
-  .staff-payment-history-total {
-    align-self: flex-start;
-    padding: 0.25rem 0.65rem;
-    font-size: 0.95rem;
-    width: fit-content;
-  }
-
-  .staff-payment-history-row {
-    flex-wrap: wrap;
-    gap: 0.35rem;
+    padding: 14px;
   }
 
   .staff-payment-history-label {
-    width: auto;
-    min-width: 100px;
+    width: 112px;
+    min-width: 112px;
     font-size: 0.78rem;
   }
 
   .staff-payment-history-value {
-    font-size: 0.78rem;
-    word-break: break-word;
-    overflow-wrap: anywhere;
+    font-size: 0.8rem;
   }
 
-  .staff-payment-history-footer {
-    justify-content: stretch;
-    padding-top: 0.75rem;
-  }
-
-  .staff-payment-history-footer .staff-payment-add-payment-button {
-    width: 100%;
-    justify-content: center;
-  }
-
-  /* Attendance Modal */
-  .staff-payment-attendance-modal-content {
-    padding: 1rem;
-    max-height: 92vh;
-  }
-
-  .staff-payment-calendar-controls {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
-  }
-
-  .staff-payment-calendar-select {
-    width: 100%;
-    min-width: unset;
-  }
-
-  .staff-payment-attendance-status {
-    grid-template-columns: repeat(2, 1fr) !important;
-    display: grid !important;
-    gap: 0.5rem;
+  .staff-payment-sticky-add-button {
+    bottom: 18px;
+    right: 18px;
+    padding: 11px 18px;
+    font-size: 13px;
   }
 
   .staff-payment-bottom-controls {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.65rem;
   }
 
   .staff-payment-date-input-wrapper,
@@ -1965,205 +1490,74 @@ button.staff-payment-calendar-date {
     width: 100%;
     min-width: unset;
   }
+
+  .staff-modal-footer-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .staff-modal-cancel-btn,
+  .staff-modal-footer-actions .staff-inline-save-btn {
+    flex: 1;
+    justify-content: center;
+  }
 }
 
-/* Small Mobile Screens (<= 480px) */
 @media (max-width: 480px) {
   .staff-payment-main {
-    padding: 68px 10px 75px 10px;
+    padding: 64px 10px 85px 10px;
   }
 
-  /* Header in small mobile */
-  .staff-payment-header-title {
-    font-size: 1.12rem;
-  }
-
-  .staff-payment-header-subtitle {
+  .staff-salary-chip {
     font-size: 0.74rem;
+    padding: 5px 10px;
   }
 
-  .staff-payment-header-icon {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    font-size: 1.1rem;
-    border-radius: 9px;
-  }
-
-  .staff-payment-sticky-add-button {
-    bottom: 16px;
-    right: 16px;
-    padding: 10px 16px;
-    font-size: 12.5px;
-    gap: 6px;
-  }
-
-  /* Profile Avatar & Details */
-  .staff-profile-avatar {
-    width: 42px;
-    height: 42px;
-    min-width: 42px;
-    font-size: 1.2rem;
-  }
-
-  .staff-profile-name {
-    font-size: 1.05rem;
-  }
-
-  .staff-profile-contact-list {
-    gap: 0.35rem 0.65rem;
-    font-size: 0.74rem;
-  }
-
-  .staff-profile-notes-box {
-    padding: 0.65rem 0.75rem;
-  }
-
-  .staff-profile-notes-box-header span {
-    font-size: 0.74rem;
-  }
-
-  .staff-profile-notes-text {
-    font-size: 0.8rem;
-  }
-
-  /* Compact Summary Box Height & Gap */
-  .staff-payment-summary-cards {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.45rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .staff-payment-summary-cards > :nth-child(5):last-child {
-    grid-column: span 2;
-  }
-
-  .staff-payment-summary-card {
-    padding: 0.55rem 0.75rem;
-    border-radius: 8px;
-  }
-
-  .staff-payment-card-content {
-    gap: 0.65rem;
-  }
-
-  .staff-payment-icon {
-    width: 34px;
+  .staff-top-call-btn {
     height: 34px;
-    min-width: 34px;
-    border-radius: 6px;
-    font-size: 0.95rem;
+    padding: 0 11px;
+    font-size: 0.76rem;
   }
 
-  .staff-payment-summary-title {
-    font-size: 0.7rem;
+  .staff-monthly-status-card {
+    padding: 10px 12px;
   }
 
-  .staff-payment-summary-amount {
-    font-size: 1.1rem;
+  .staff-payment-calendar-controls {
+    width: 100%;
+    justify-content: space-between;
   }
 
-  .staff-payment-card-subtitle {
-    font-size: 0.65rem;
-  }
-
-  .staff-payment-permission-button {
-    min-width: 68px;
-    height: 30px;
-    padding: 0 0.5rem;
-    font-size: 0.72rem;
-  }
-
-  /* History Card */
-  .staff-payment-history-card {
-    padding: 0.75rem;
-    border-radius: 10px;
-  }
-
-  .staff-payment-history-title h3 {
-    font-size: 0.95rem;
-  }
-
-  .staff-payment-history-title span {
-    font-size: 0.7rem;
-  }
-
-  .staff-payment-history-label {
-    min-width: 80px;
-    font-size: 0.74rem;
-  }
-
-  .staff-payment-history-value {
-    font-size: 0.74rem;
-  }
-
-  .staff-payment-history-total {
-    font-size: 0.88rem;
-    padding: 0.2rem 0.5rem;
-  }
-
-  /* Attendance Modal */
-  .staff-payment-attendance-modal-overlay {
-    padding: 0.4rem;
-  }
-
-  .staff-payment-attendance-modal-content {
-    padding: 0.75rem;
-    border-radius: 10px;
-  }
-
-  .staff-payment-calendar-title h3 {
-    font-size: 1rem;
-  }
-
-  .staff-payment-calendar-title span {
-    display: none;
-  }
-
-  .staff-payment-calendar-title-icon {
-    width: 32px;
-    height: 32px;
-    font-size: 0.95rem;
-  }
-
-  .staff-payment-calendar-grid {
-    gap: 2px;
-  }
-
-  .staff-payment-calendar-day {
-    height: 24px;
-    font-size: 0.62rem;
+  .staff-payment-calendar-select {
+    flex: 1;
+    min-width: 0;
   }
 
   .staff-payment-calendar-date {
-    height: 30px;
-    font-size: 0.7rem;
-    border-radius: 5px;
+    height: 34px;
+    font-size: 0.74rem;
   }
 
-  .staff-payment-attendance-status {
-    gap: 0.35rem;
+  .staff-monthly-status-grid {
+    gap: 6px;
   }
 
-  .staff-payment-status-label {
-    min-height: 32px;
-    padding: 0.35rem 0.45rem;
-    font-size: 0.68rem;
+  .staff-status-stat-box {
+    padding: 6px 8px;
   }
 
-  .staff-payment-calendar-legend {
-    gap: 0.5rem;
-    padding: 0.4rem 0.5rem;
-    margin-top: 0.6rem;
+  .staff-status-stat-count {
+    font-size: 0.98rem;
   }
 
-  .staff-payment-legend-item {
-    font-size: 0.7rem;
-    gap: 0.3rem;
+  .staff-payment-history-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 
-  .staff-payment-legend-color {
-    width: 9px;
-    height: 9px;
+  .staff-payment-history-label {
+    width: auto;
+    min-width: 0;
   }
-}
+}

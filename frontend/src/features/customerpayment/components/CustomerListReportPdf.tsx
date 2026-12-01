@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Sidebar } from '@/components/Sidebar';
 import { useNavigate } from 'react-router-dom';
 import { getCustomers, Customer } from '@/features/services/customerService';
@@ -34,7 +34,14 @@ export const CustomerListReportPdf = () => {
     const [error, setError] = useState<string | null>(null);
     const [generatingPdf, setGeneratingPdf] = useState(false);
     const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
-    const companyName = localStorage.getItem('companyName') || 'Admin';
+    const [fromDate, setFromDate] = useState<string>('');
+    const [toDate, setToDate] = useState<string>('');
+    const [initialDateRange, setInitialDateRange] = useState<{ from: string; to: string }>({ from: '', to: '' });
+
+    const organizationName =
+        localStorage.getItem('organizationName') ||
+        localStorage.getItem('companyName') ||
+        'Organization';
 
     useEffect(() => {
         const fetchCustomers = async () => {
@@ -64,6 +71,27 @@ export const CustomerListReportPdf = () => {
                 );
                 setCustomers(customersWithBalance);
 
+                // Initialize Date Range from transactions
+                const allDates = customersWithBalance
+                    .flatMap(c => c.paymentHistory || [])
+                    .map(p => new Date(p.createdAt))
+                    .filter(d => !isNaN(d.getTime()));
+
+                if (allDates.length > 0) {
+                    const minDate = new Date(Math.min(...allDates.map(d => d.getTime())));
+                    const maxDate = new Date(Math.max(...allDates.map(d => d.getTime())));
+                    const fromStr = minDate.toISOString().split('T')[0];
+                    const toStr = maxDate.toISOString().split('T')[0];
+                    setFromDate(fromStr);
+                    setToDate(toStr);
+                    setInitialDateRange({ from: fromStr, to: toStr });
+                } else {
+                    const todayStr = new Date().toISOString().split('T')[0];
+                    setFromDate(todayStr);
+                    setToDate(todayStr);
+                    setInitialDateRange({ from: todayStr, to: todayStr });
+                }
+
                 // Calculate overall totals
                 const totals = customersWithBalance.reduce((acc, customer) => {
                     customer.paymentHistory.forEach(payment => {
@@ -91,6 +119,44 @@ export const CustomerListReportPdf = () => {
         navigate('/parties/customers');
     };
 
+    const formatDisplayDate = (dateStr: string) => {
+        if (!dateStr) return '-';
+        const d = new Date(dateStr);
+        return isNaN(d.getTime()) ? dateStr : d.toLocaleDateString();
+    };
+
+    const handleResetDates = () => {
+        setFromDate(initialDateRange.from);
+        setToDate(initialDateRange.to);
+    };
+
+    const displayCustomers = useMemo(() => {
+        if (!fromDate && !toDate) return customers;
+        return customers.map(customer => {
+            const filteredHistory = customer.paymentHistory.filter(payment => {
+                if (!payment.createdAt) return true;
+                const pDate = payment.createdAt.split('T')[0];
+                if (fromDate && pDate < fromDate) return false;
+                if (toDate && pDate > toDate) return false;
+                return true;
+            });
+
+            const balance = filteredHistory.reduce((acc, payment) => {
+                if (payment.paymentCategory === 'RECEIVED') {
+                    return acc + payment.amount;
+                } else {
+                    return acc - payment.amount;
+                }
+            }, 0);
+
+            return {
+                ...customer,
+                balance,
+                paymentHistory: filteredHistory
+            };
+        });
+    }, [customers, fromDate, toDate]);
+
     const handleGeneratePdf = async () => {
         if (!reportRef.current) return;
 
@@ -103,6 +169,70 @@ export const CustomerListReportPdf = () => {
                 backgroundColor: '#ffffff',
                 windowWidth: 1200,
                 onclone: (clonedDoc) => {
+                    const clonedContent = clonedDoc.querySelector('.customer-report-content') as HTMLElement;
+                    if (clonedContent) {
+                        clonedContent.style.padding = '8px 12px';
+                        clonedContent.style.border = 'none';
+                        clonedContent.style.boxShadow = 'none';
+                        clonedContent.style.borderRadius = '0';
+                        clonedContent.style.margin = '0';
+                    }
+
+                    const logoSection = clonedDoc.querySelector('.customer-report-logo-section') as HTMLElement;
+                    if (logoSection) {
+                        logoSection.style.marginBottom = '6px';
+                        logoSection.style.display = 'flex';
+                        logoSection.style.justifyContent = 'flex-end';
+                        logoSection.style.alignItems = 'center';
+                    }
+
+                    const logoImg = clonedDoc.querySelector('.customer-report-logo-img') as HTMLElement;
+                    if (logoImg) {
+                        logoImg.style.height = '85px';
+                        logoImg.style.maxHeight = '85px';
+                        logoImg.style.width = 'auto';
+                        logoImg.style.maxWidth = '220px';
+                    }
+
+                    const title = clonedDoc.querySelector('.customer-report-title') as HTMLElement;
+                    if (title) {
+                        title.style.fontSize = '1.3rem';
+                        title.style.marginBottom = '4px';
+                        title.style.paddingBottom = '4px';
+                    }
+
+                    const dateSection = clonedDoc.querySelector('.customer-report-date-section') as HTMLElement;
+                    if (dateSection) {
+                        dateSection.style.marginBottom = '8px';
+                        dateSection.style.gap = '2px';
+                    }
+
+                    const date = clonedDoc.querySelector('.customer-report-date') as HTMLElement;
+                    if (date) {
+                        date.style.fontSize = '0.82rem';
+                        date.style.marginBottom = '0';
+                    }
+
+                    const rangeDate = clonedDoc.querySelector('.customer-report-range-date') as HTMLElement;
+                    if (rangeDate) {
+                        rangeDate.style.fontSize = '0.82rem';
+                        rangeDate.style.marginBottom = '0';
+                    }
+
+                    const summary = clonedDoc.querySelector('.customer-report-summary-section') as HTMLElement;
+                    if (summary) {
+                        summary.style.padding = '6px 10px';
+                        summary.style.marginBottom = '8px';
+                        summary.style.gap = '8px';
+                    }
+
+                    const count = clonedDoc.querySelector('.customer-report-customer-count') as HTMLElement;
+                    if (count) {
+                        count.style.marginBottom = '8px';
+                        count.style.padding = '5px 8px';
+                        count.style.fontSize = '0.85rem';
+                    }
+
                     const toggle = clonedDoc.querySelector('.report-view-toggle-bar');
                     if (toggle) (toggle as HTMLElement).style.display = 'none';
                     const mobileCards = clonedDoc.querySelector('.customer-report-mobile-cards');
@@ -111,11 +241,20 @@ export const CustomerListReportPdf = () => {
                     if (tableContainer) {
                         (tableContainer as HTMLElement).style.display = 'block';
                         (tableContainer as HTMLElement).classList.remove('d-mobile-none');
+                        (tableContainer as HTMLElement).style.boxShadow = 'none';
+                        (tableContainer as HTMLElement).style.borderRadius = '6px';
                     }
                     const table = clonedDoc.querySelector('.customer-report-table');
                     if (table) {
                         (table as HTMLElement).style.minWidth = '750px';
                         (table as HTMLElement).style.width = '100%';
+                    }
+
+                    const footer = clonedDoc.querySelector('.customer-report-footer') as HTMLElement;
+                    if (footer) {
+                        footer.style.marginTop = '8px';
+                        footer.style.padding = '6px 10px';
+                        footer.style.fontSize = '0.78rem';
                     }
                 }
             });
@@ -123,24 +262,27 @@ export const CustomerListReportPdf = () => {
             const imgData = canvas.toDataURL('image/png');
 
             const pdf = new jsPDF('p', 'mm', 'a4');
-            const imgWidth = 210;
+            const pageWidth = 210;
             const pageHeight = 295;
+            const margin = 8;
+            const imgWidth = pageWidth - (margin * 2);
             const imgHeight = (canvas.height * imgWidth) / canvas.width;
             let heightLeft = imgHeight;
-            let position = 0;
+            let position = margin;
 
-            pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-            heightLeft -= pageHeight;
+            pdf.addImage(imgData, 'PNG', margin, position, imgWidth, imgHeight);
+            heightLeft -= (pageHeight - (margin * 2));
 
-            while (heightLeft >= 0) {
-                position = heightLeft - imgHeight;
+            while (heightLeft > 0) {
+                position = heightLeft - imgHeight + margin;
                 pdf.addPage();
-                pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-                heightLeft -= pageHeight;
+                pdf.addImage(imgData, 'PNG', margin, position, imgWidth, imgHeight);
+                heightLeft -= (pageHeight - (margin * 2));
             }
 
             const currentDate = new Date().toISOString().split('T')[0];
-            const filename = `Customer_Report_${companyName}_${currentDate}.pdf`;
+            const safeOrgName = organizationName.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const filename = `${safeOrgName}_Ledger_Report_${currentDate}.pdf`;
 
             pdf.save(filename);
         } catch (error) {
@@ -151,7 +293,7 @@ export const CustomerListReportPdf = () => {
         }
     };
 
-    const tableTotals = customers.reduce(
+    const tableTotals = displayCustomers.reduce(
         (acc, customer) => {
             if (customer.balance < 0) {
                 acc.given += Math.abs(customer.balance);
@@ -206,53 +348,81 @@ export const CustomerListReportPdf = () => {
             <main className="customer-report-main-content">
                 <div className="customer-report-content-container">
                     <div className="customer-report-button-container">
-                        <button
-                            onClick={handleGeneratePdf}
-                            className="customer-report-generate-button"
-                            disabled={generatingPdf}
-                        >
-                            <i className={`bi ${generatingPdf ? 'bi-arrow-clockwise spin' : 'bi-file-earmark-pdf'}`}></i>
-                            {generatingPdf ? 'Generating...' : 'Generate PDF'}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={handleBack}
-                            className="customer-report-close-button"
-                            title="Close report"
-                            aria-label="Close"
-                        >
-                            <i className="bi bi-x-lg"></i>
-                        </button>
-                    </div>
-
-                    <div className="customer-report-logo-section">
-                        <div className="customer-report-logo-container">
-                            <div className="customer-report-company-name">{companyName}</div>
-                        </div>
-                        <div className="customer-report-print-option">
-                            <label htmlFor="printLogo">
-                                <img
-                                    src={logo}
-                                    alt="logo"
-                                    style={{
-                                        width: "110px",
-                                        height: "110px",
-                                        objectFit: "contain"
-                                    }}
+                        <div className="customer-report-filter-bar">
+                            <div className="customer-report-date-group">
+                                <label className="customer-report-date-label">From:</label>
+                                <input
+                                    type="date"
+                                    className="customer-report-date-input"
+                                    value={fromDate}
+                                    onChange={(e) => setFromDate(e.target.value)}
                                 />
-                            </label>
+                            </div>
+                            <div className="customer-report-date-group">
+                                <label className="customer-report-date-label">To:</label>
+                                <input
+                                    type="date"
+                                    className="customer-report-date-input"
+                                    value={toDate}
+                                    onChange={(e) => setToDate(e.target.value)}
+                                />
+                            </div>
+                            {(fromDate !== initialDateRange.from || toDate !== initialDateRange.to) && (
+                                <button
+                                    type="button"
+                                    className="customer-report-date-reset-btn"
+                                    onClick={handleResetDates}
+                                    title="Reset Date Range"
+                                >
+                                    Reset
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="customer-report-actions-group">
+                            <button
+                                onClick={handleGeneratePdf}
+                                className="customer-report-generate-button"
+                                disabled={generatingPdf}
+                            >
+                                <i className={`bi ${generatingPdf ? 'bi-arrow-clockwise spin' : 'bi-file-earmark-pdf'}`}></i>
+                                {generatingPdf ? 'Generating...' : 'Generate PDF'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleBack}
+                                className="customer-report-close-button"
+                                title="Close report"
+                                aria-label="Close"
+                            >
+                                <i className="bi bi-x-lg"></i>
+                            </button>
                         </div>
                     </div>
 
                     <div ref={reportRef} className="customer-report-content">
+                        <div className="customer-report-logo-section">
+                            <img
+                                src={logo}
+                                alt="logo"
+                                crossOrigin="anonymous"
+                                className="customer-report-logo-img"
+                            />
+                        </div>
+
                         <h1 className="customer-report-title">
                             <i className="bi bi-people-fill me-2"></i>
-                            Customer Ledger Report
+                            {organizationName} Ledger Report
                         </h1>
-                        <p className="customer-report-date">
-                            <i className="bi bi-calendar-event me-1"></i>
-                            (Generated On: {new Date().toLocaleDateString()})
-                        </p>
+                        <div className="customer-report-date-section">
+                            <p className="customer-report-date">
+                                <i className="bi bi-calendar-event me-1"></i>
+                                (Generated On: {new Date().toLocaleDateString()})
+                            </p>
+                            <p className="customer-report-range-date">
+                                (From: {formatDisplayDate(fromDate)} To: {formatDisplayDate(toDate)})
+                            </p>
+                        </div>
 
                         <div className="customer-report-summary-section">
                             <div className="customer-report-summary-item">
@@ -288,7 +458,7 @@ export const CustomerListReportPdf = () => {
 
                         <div className="customer-report-customer-count">
                             <i className="bi bi-people me-1"></i>
-                            Total Customers: {customers.length}
+                            Total Doner: {displayCustomers.length}
                         </div>
 
                         {/* Mobile View Toggle Bar */}
@@ -298,7 +468,7 @@ export const CustomerListReportPdf = () => {
                                 className={`report-view-toggle-btn ${mobileView === 'cards' ? 'active' : ''}`}
                                 onClick={() => setMobileView('cards')}
                             >
-                                <i className="bi bi-grid me-1"></i> Cards View ({customers.length})
+                                <i className="bi bi-grid me-1"></i> Cards View ({displayCustomers.length})
                             </button>
                             <button
                                 type="button"
@@ -311,7 +481,7 @@ export const CustomerListReportPdf = () => {
 
                         {/* Mobile Cards View (Zero horizontal scroll) */}
                         <div className={`customer-report-mobile-cards ${mobileView === 'cards' ? 'd-mobile-flex' : 'd-mobile-none'}`}>
-                            {customers.map((customer) => (
+                            {displayCustomers.map((customer) => (
                                 <div className="customer-report-mobile-card" key={customer.id}>
                                     <div className="crmc-header">
                                         <div className="crmc-name-wrap">
@@ -381,7 +551,7 @@ export const CustomerListReportPdf = () => {
                                 </tr>
                                 </thead>
                                 <tbody>
-                                {customers.map((customer) => (
+                                {displayCustomers.map((customer) => (
                                     <tr key={customer.id}>
                                         <td className="customer-report-table-cell customer-report-name-cell">{customer.name}</td>
                                         <td className="customer-report-table-cell customer-report-phone-cell">{customer.phone}</td>

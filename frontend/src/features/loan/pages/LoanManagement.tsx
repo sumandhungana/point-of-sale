@@ -1,125 +1,141 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
 import {
     Loan,
-    LoanTransaction,
     fetchAllLoans,
-    getStoredTransactions,
     createLoan,
-    recordLoanTransaction,
     CreateLoanPayload,
-    RecordPaymentPayload,
-    TransactionType,
     InterestType,
 } from '@/features/services/loanService';
 import { AddLoanModal } from '../components/AddLoanModal';
-import { RecordPaymentModal } from '../components/RecordPaymentModal';
 import { EmiCalculatorModal } from '../components/EmiCalculatorModal';
-import { LoanDetailModal } from '../components/LoanDetailModal';
 import { printHtmlContent } from '@/features/inventoryManagement/utils/printInvoice';
 import { usePermission } from '@/core/rbac/usePermission';
 import { useAppSettings } from '@/context/AppSettingsContext';
-import '@/styles/RentalItem.css';
 import '@/styles/LoanManagement.css';
 
 export const LoanManagement: React.FC = () => {
+    const navigate = useNavigate();
     const { formatCurrency, formatDate } = useAppSettings();
     const { hasPermission, isSuperAdmin, hasModule } = usePermission();
     const canAccessLoan = isSuperAdmin || hasModule('loan') || hasPermission('loan:list');
     const canCreateLoan = hasPermission('loan:create');
-    const canRecordPayment = hasPermission('loan:payment');
-    const canViewDetails = hasPermission('loan:single') || hasPermission('loan:list');
 
     const [loans, setLoans] = useState<Loan[]>([]);
-    const [transactions, setTransactions] = useState<LoanTransaction[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [typeFilter, setTypeFilter] = useState<string>('ALL');
-    const [statusFilter, setStatusFilter] = useState<string>('ALL');
+    const [filterBy, setFilterBy] = useState<string>('');
     const [sortBy, setSortBy] = useState<string>('NEWEST');
 
-    // Modals state
+    // Modals state (Add Loan + EMI Calculator)
     const [isAddModalOpen, setIsAddModalOpen] = useState(false);
     const [isCalcModalOpen, setIsCalcModalOpen] = useState(false);
-    const [selectedLoanForDetail, setSelectedLoanForDetail] = useState<Loan | null>(null);
-    const [selectedLoanForPayment, setSelectedLoanForPayment] = useState<Loan | null>(null);
-    const [paymentModalType, setPaymentModalType] = useState<TransactionType>('PAYMENT_GIVEN');
     const [prefilledLoanPayload, setPrefilledLoanPayload] = useState<Partial<CreateLoanPayload> | undefined>(undefined);
 
-    useEffect(() => {
-        if (canAccessLoan) {
-            loadData();
-        } else {
+    const loadData = async (forceRefresh = false) => {
+        if (!canAccessLoan) {
             setLoading(false);
+            return;
         }
-    }, [canAccessLoan]);
-
-    const loadData = async () => {
-        if (!canAccessLoan) return;
         setLoading(true);
         try {
-            const data = await fetchAllLoans();
+            const data = await fetchAllLoans(forceRefresh);
             setLoans(data);
-            setTransactions(getStoredTransactions());
         } finally {
             setLoading(false);
         }
     };
 
+    useEffect(() => {
+        void loadData();
+    }, [canAccessLoan]);
+
+    useEffect(() => {
+        const handleLoanUpdated = () => {
+            void loadData(true);
+        };
+        window.addEventListener('loanUpdated', handleLoanUpdated);
+        return () => window.removeEventListener('loanUpdated', handleLoanUpdated);
+    }, [canAccessLoan]);
+
+    // Aggregate KPI Metrics
+    const { totalBorrowed, totalRepaid, totalOutstanding, totalMonthlyEmi, dueCount, paidCount } = useMemo(() => {
+        let borrowed = 0;
+        let repaid = 0;
+        let outstanding = 0;
+        let emiOutflow = 0;
+        let withDue = 0;
+        let fullyPaid = 0;
+
+        loans.forEach((l) => {
+            borrowed += Number(l.principalAmount) || 0;
+            repaid += Number(l.totalPaid) || 0;
+            const rem = Number(l.remainingBalance) || 0;
+            outstanding += rem;
+            if (l.status === 'ACTIVE' && rem > 0) {
+                emiOutflow += Number(l.monthlyEmi) || 0;
+            }
+            if (rem > 0) withDue++;
+            else fullyPaid++;
+        });
+
+        return {
+            totalBorrowed: borrowed,
+            totalRepaid: repaid,
+            totalOutstanding: outstanding,
+            totalMonthlyEmi: emiOutflow,
+            dueCount: withDue,
+            paidCount: fullyPaid,
+        };
+    }, [loans]);
+
     // Filter and Sort Loans
     const filteredLoans = useMemo(() => {
         return loans
             .filter((l) => {
-                const query = searchQuery.toLowerCase();
+                const query = searchQuery.trim().toLowerCase();
                 const matchesSearch =
+                    !query ||
                     l.lenderName.toLowerCase().includes(query) ||
                     l.loanNumber.toLowerCase().includes(query) ||
+                    (l.phoneNumber || '').toLowerCase().includes(query) ||
                     (l.purpose || '').toLowerCase().includes(query) ||
                     (l.accountNumber || '').toLowerCase().includes(query);
 
-                const matchesType = typeFilter === 'ALL' || l.lenderType === typeFilter;
-                const matchesStatus = statusFilter === 'ALL' || l.status === statusFilter;
+                if (!matchesSearch) return false;
 
-                return matchesSearch && matchesType && matchesStatus;
+                if (filterBy === 'due') return (Number(l.remainingBalance) || 0) > 0;
+                if (filterBy === 'paid') return (Number(l.remainingBalance) || 0) <= 0;
+                if (filterBy === 'BANK' || filterBy === 'PERSON' || filterBy === 'INSTITUTION') {
+                    return l.lenderType === filterBy;
+                }
+                return true;
             })
             .sort((a, b) => {
-                if (sortBy === 'HIGHEST_AMOUNT') return b.principalAmount - a.principalAmount;
-                if (sortBy === 'HIGHEST_EMI') return b.monthlyEmi - a.monthlyEmi;
-                if (sortBy === 'LOWEST_BALANCE') return a.remainingBalance - b.remainingBalance;
-                // NEWEST
-                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+                switch (sortBy) {
+                    case 'NAME_ASC':
+                        return a.lenderName.localeCompare(b.lenderName);
+                    case 'NAME_DESC':
+                        return b.lenderName.localeCompare(a.lenderName);
+                    case 'HIGHEST_DUE':
+                        return (b.remainingBalance || 0) - (a.remainingBalance || 0);
+                    case 'HIGHEST_AMOUNT':
+                        return (b.principalAmount || 0) - (a.principalAmount || 0);
+                    case 'HIGHEST_EMI':
+                        return (b.monthlyEmi || 0) - (a.monthlyEmi || 0);
+                    case 'LOWEST_BALANCE':
+                        return (a.remainingBalance || 0) - (b.remainingBalance || 0);
+                    case 'NEWEST':
+                    default:
+                        return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+                }
             });
-    }, [loans, searchQuery, typeFilter, statusFilter, sortBy]);
+    }, [loans, searchQuery, filterBy, sortBy]);
 
-    // Aggregate KPI Metrics
-    const totalBorrowed = loans.reduce((sum, l) => sum + l.principalAmount, 0);
-    const totalRepaid = loans.reduce((sum, l) => sum + l.totalPaid, 0);
-    const totalOutstanding = loans.reduce((sum, l) => sum + l.remainingBalance, 0);
-    const totalMonthlyEmi = loans
-        .filter((l) => l.status === 'ACTIVE')
-        .reduce((sum, l) => sum + l.monthlyEmi, 0);
-
-    // Handlers
     const handleCreateLoan = async (payload: CreateLoanPayload) => {
         await createLoan(payload);
-        await loadData();
-    };
-
-    const handleRecordPayment = async (payload: RecordPaymentPayload) => {
-        await recordLoanTransaction(payload);
-        await loadData();
-
-        // Refresh detail modal if open
-        if (selectedLoanForDetail && selectedLoanForDetail.id === payload.loanId) {
-            const updated = await fetchAllLoans();
-            const curr = updated.find((l) => l.id === payload.loanId);
-            if (curr) setSelectedLoanForDetail(curr);
-        }
-    };
-
-    const handleOpenPayment = (loan: Loan, type: TransactionType = 'PAYMENT_GIVEN') => {
-        setSelectedLoanForPayment(loan);
-        setPaymentModalType(type);
+        await loadData(true);
     };
 
     const handleApplyFromCalculator = (params: {
@@ -158,11 +174,6 @@ export const LoanManagement: React.FC = () => {
                 <td class="text-end fw-bold" style="color: #255dce;">${formatCurrency(l.monthlyEmi)}</td>
                 <td class="text-end" style="color: #16a34a;">${formatCurrency(l.totalPaid)}</td>
                 <td class="text-end fw-bold" style="color: #dc2626;">${formatCurrency(l.remainingBalance)}</td>
-                <td class="text-center">
-                    <span style="padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; background: ${
-                        l.status === 'ACTIVE' ? '#dcfce7; color: #15803d;' : '#f1f5f9; color: #475569;'
-                    }">${l.status}</span>
-                </td>
             </tr>
         `
             )
@@ -211,7 +222,6 @@ export const LoanManagement: React.FC = () => {
                         <th class="text-end">Monthly EMI</th>
                         <th class="text-end">Total Paid</th>
                         <th class="text-end">Outstanding</th>
-                        <th class="text-center">Status</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -228,318 +238,285 @@ export const LoanManagement: React.FC = () => {
     };
 
     return (
-        <div className="loan-layout-root">
+        <div className="loan-management-page-wrapper">
             <Sidebar />
-            <div className="loan-page-wrapper">
-                <div className="loan-container">
-                    {/* Header Card */}
-                    <div className="loan-header-card">
-                        <div className="loan-header-actions-row">
-                            <button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={() => setIsCalcModalOpen(true)}
-                            >
-                                <i className="bi bi-calculator me-1"></i> EMI Calculator
-                            </button>
-                            <button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={handleExportReport}
-                            >
-                                <i className="bi bi-file-earmark-pdf me-1"></i> Export Report
-                            </button>
+            <div className="loan-management-container">
+                <div className="loan-management-card">
+                    {/* Summary Section (Matching Staff & Rental Management) */}
+                    <div className="loan-summary-container">
+                        <div
+                            className={`loan-summary-box due ${filterBy === 'due' ? 'active-filter' : ''}`}
+                            onClick={() => setFilterBy((prev) => (prev === 'due' ? '' : 'due'))}
+                            title="Click to filter loans with outstanding due"
+                        >
+                            <div className="loan-summary-title-row">
+                                <span className="loan-summary-title">Outstanding Due</span>
+                                {filterBy === 'due' && <span className="loan-summary-active-pill">Filtered</span>}
+                            </div>
+                            <span className="loan-summary-value">{formatCurrency(totalOutstanding)}</span>
+                            <span className="loan-summary-count-sub">{dueCount} loan(s) with due</span>
                         </div>
 
-                        {/* Top KPI Metrics Overview */}
-                        <div className="loan-stats-grid">
-                            <div className="loan-stat-box">
-                                <div className="loan-stat-icon blue">
-                                    <i className="bi bi-bank"></i>
-                                </div>
-                                <div>
-                                    <div className="loan-stat-label">Total Borrowed</div>
-                                    <div className="loan-stat-value">
-                                        {formatCurrency(totalBorrowed)}
-                                    </div>
-                                </div>
+                        <div
+                            className={`loan-summary-box paid ${filterBy === 'paid' ? 'active-filter' : ''}`}
+                            onClick={() => setFilterBy((prev) => (prev === 'paid' ? '' : 'paid'))}
+                            title="Click to filter settled loans"
+                        >
+                            <div className="loan-summary-title-row">
+                                <span className="loan-summary-title">Total Repaid</span>
+                                {filterBy === 'paid' && <span className="loan-summary-active-pill">Filtered</span>}
                             </div>
+                            <span className="loan-summary-value">{formatCurrency(totalRepaid)}</span>
+                            <span className="loan-summary-count-sub">{paidCount} loan(s) settled</span>
+                        </div>
 
-                            <div className="loan-stat-box">
-                                <div className="loan-stat-icon green">
-                                    <i className="bi bi-check2-circle"></i>
-                                </div>
-                                <div>
-                                    <div className="loan-stat-label">Total Repaid (Given)</div>
-                                    <div className="loan-stat-value" style={{ color: '#16a34a' }}>
-                                        {formatCurrency(totalRepaid)}
-                                    </div>
-                                </div>
+                        <div
+                            className="loan-summary-box total"
+                            onClick={() => {
+                                setFilterBy('');
+                                setSearchQuery('');
+                            }}
+                            title="Click to view all loans"
+                        >
+                            <div className="loan-summary-title-row">
+                                <span className="loan-summary-title">Total Borrowed</span>
                             </div>
-
-                            <div className="loan-stat-box">
-                                <div className="loan-stat-icon amber">
-                                    <i className="bi bi-exclamation-circle"></i>
-                                </div>
-                                <div>
-                                    <div className="loan-stat-label">Outstanding Debt</div>
-                                    <div className="loan-stat-value" style={{ color: '#d97706' }}>
-                                        {formatCurrency(totalOutstanding)}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="loan-stat-box">
-                                <div className="loan-stat-icon purple">
-                                    <i className="bi bi-calendar2-week"></i>
-                                </div>
-                                <div>
-                                    <div className="loan-stat-label">Monthly EMI Outflow</div>
-                                    <div className="loan-stat-value" style={{ color: '#255dce' }}>
-                                        {formatCurrency(totalMonthlyEmi)}
-                                    </div>
-                                </div>
-                            </div>
+                            <span className="loan-summary-value">{formatCurrency(totalBorrowed)}</span>
+                            <span className="loan-summary-count-sub">{loans.length} total loan(s)</span>
                         </div>
                     </div>
 
-                    {/* Filter and Search Bar */}
-                    <div className="loan-filter-card">
-                        <div className="loan-filter-row">
-                            <div className="loan-search-wrapper">
-                                <i className="bi bi-search"></i>
+                    {/* Search & Filter Toolbar (Exact Staff & Rental Management Style) */}
+                    <div className="loan-toolbar">
+                        <button
+                            type="button"
+                            className="loan-toolbar-btn loan-all-btn"
+                            onClick={() => {
+                                setFilterBy('');
+                                setSearchQuery('');
+                            }}
+                            title="Click to reset filters and view all loans"
+                        >
+                            <i className="bi bi-bank" />
+                            Loans ({loans.length})
+                        </button>
+
+                        {/* Search Box with Integrated Sort */}
+                        <div className="loan-toolbar-search">
+                            <div className="loan-toolbar-search-input-wrap">
+                                <i className="bi bi-search loan-search-icon" />
                                 <input
                                     type="text"
-                                    placeholder="Search by lender name, loan #, account #, or purpose..."
+                                    placeholder="Search loan by lender, #, phone..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="loan-search-input"
                                 />
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        className="clear-btn"
+                                        onClick={() => setSearchQuery('')}
+                                        title="Clear search"
+                                    >
+                                        <i className="bi bi-x-circle-fill" />
+                                    </button>
+                                )}
                             </div>
 
-                            <div className="loan-filter-selects-wrap">
-                                <select
-                                    value={typeFilter}
-                                    onChange={(e) => setTypeFilter(e.target.value)}
-                                    className="loan-select"
-                                >
-                                    <option value="ALL">All Sources</option>
-                                    <option value="BANK">Commercial Banks</option>
-                                    <option value="PERSON">Persons / Individuals</option>
-                                    <option value="INSTITUTION">Institutions</option>
-                                </select>
-
-                                <select
-                                    value={statusFilter}
-                                    onChange={(e) => setStatusFilter(e.target.value)}
-                                    className="loan-select"
-                                >
-                                    <option value="ALL">All Status</option>
-                                    <option value="ACTIVE">Active Loans</option>
-                                    <option value="CLOSED">Closed / Settled</option>
-                                </select>
-
+                            <div className="loan-toolbar-search-selects-wrap">
+                                <i className="bi bi-sort-down loan-search-sort-icon" />
                                 <select
                                     value={sortBy}
                                     onChange={(e) => setSortBy(e.target.value)}
-                                    className="loan-select"
+                                    title="Sort loans"
                                 >
-                                    <option value="NEWEST">Newest First</option>
-                                    <option value="HIGHEST_AMOUNT">Highest Principal</option>
-                                    <option value="HIGHEST_EMI">Highest Monthly EMI</option>
-                                    <option value="LOWEST_BALANCE">Lowest Balance Left</option>
+                                    <option value="NEWEST">Newest</option>
+                                    <option value="NAME_ASC">A-Z</option>
+                                    <option value="NAME_DESC">Z-A</option>
+                                    <option value="HIGHEST_DUE">High Due</option>
+                                    <option value="HIGHEST_AMOUNT">High Principal</option>
+                                    <option value="HIGHEST_EMI">High EMI</option>
+                                    <option value="LOWEST_BALANCE">Low Due</option>
                                 </select>
                             </div>
                         </div>
+
+                        {/* Filter Dropdown */}
+                        <div className="loan-toolbar-filter-group">
+                            <div className="loan-toolbar-select-wrap">
+                                <i className="bi bi-funnel" />
+                                <select value={filterBy} onChange={(e) => setFilterBy(e.target.value)}>
+                                    <option value="">Filter (All)</option>
+                                    <option value="due">Due ({dueCount})</option>
+                                    <option value="paid">Settled ({paidCount})</option>
+                                    <option value="BANK">Banks</option>
+                                    <option value="PERSON">Persons</option>
+                                    <option value="INSTITUTION">Institutions</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            className="loan-toolbar-btn loan-calc-btn"
+                            onClick={() => setIsCalcModalOpen(true)}
+                            title="Open EMI Calculator"
+                        >
+                            <i className="bi bi-calculator" />
+                            EMI Calc
+                        </button>
+
+                        <button
+                            type="button"
+                            className="loan-toolbar-btn loan-export-btn"
+                            onClick={handleExportReport}
+                            title="Export Loan Portfolio Report"
+                        >
+                            <i className="bi bi-printer" />
+                            Export
+                        </button>
+
+                        <button
+                            type="button"
+                            className="loan-toolbar-btn loan-refresh-btn"
+                            onClick={() => void loadData(true)}
+                            title="Refresh Loans"
+                        >
+                            <i className="bi bi-arrow-clockwise" />
+                            Refresh
+                        </button>
+
+                        <div className="loan-toolbar-info">
+                            <div
+                                className="loan-emi-highlight"
+                                title={`Monthly EMI Burden: ${formatCurrency(totalMonthlyEmi)}`}
+                            >
+                                <i className="bi bi-calendar2-week" />
+                                <span className="loan-toolbar-info-text">
+                                    <span className="loan-toolbar-info-label">
+                                        <span className="loan-toolbar-info-label-monthly">Monthly </span>EMI:{' '}
+                                    </span>
+                                    <strong className="loan-toolbar-info-value">
+                                        {formatCurrency(totalMonthlyEmi)}
+                                    </strong>
+                                </span>
+                            </div>
+                        </div>
                     </div>
+                </div>
 
-                    {/* Loan Items List (Full Width Rental Item Style) */}
-                    {loading ? (
-                        <div className="loan-table-card text-center p-5 text-muted">
-                            <i className="bi bi-arrow-repeat fa-spin me-2"></i> Loading loan accounts...
-                        </div>
-                    ) : filteredLoans.length === 0 ? (
-                        <div className="rental-item-loading-message">
-                            <i className="bi bi-inbox me-2"></i>
-                            No loan records found. Click <strong>+ Add New Loan</strong> to record your first loan.
-                        </div>
-                    ) : (
-                        <div className="loan-list-container">
-                            {filteredLoans.map((loan) => {
-                                const isBank = loan.lenderType === 'BANK';
-                                const isClosed = loan.status === 'CLOSED' || loan.remainingBalance <= 0;
-                                const pctPaid = loan.totalPayable > 0 ? (loan.totalPaid / loan.totalPayable) * 100 : 0;
-                                const statusClass = isClosed
-                                    ? 'rental-item-status-completed'
-                                    : 'rental-item-status-in-progress';
+                {/* Compact Loan Items List (Click card directly to open Loan Statement/Payment page) */}
+                {loading ? (
+                    <div className="loan-management-loading">
+                        <i className="bi bi-arrow-clockwise me-2" />
+                        Loading loan accounts...
+                    </div>
+                ) : filteredLoans.length === 0 ? (
+                    <div className="loan-management-empty">
+                        <i className="bi bi-inbox me-2" />
+                        {searchQuery
+                            ? 'No loans found matching your search'
+                            : filterBy === 'due'
+                            ? 'No loans have pending due balance'
+                            : filterBy === 'paid'
+                            ? 'No settled loans found'
+                            : 'No loan records found'}
+                    </div>
+                ) : (
+                    filteredLoans.map((loan) => {
+                        const isBank = loan.lenderType === 'BANK';
+                        const isInst = loan.lenderType === 'INSTITUTION';
+                        const hasDue = (Number(loan.remainingBalance) || 0) > 0;
 
-                                return (
-                                    <div
-                                        key={loan.id}
-                                        className="rental-item-card loan-item-card"
-                                        onClick={() => setSelectedLoanForDetail(loan)}
-                                        title="Click to view Amortization Schedule and Payment History"
-                                    >
-                                        <div className="rental-item-info">
-                                            <div
-                                                className="rental-item-image-placeholder"
-                                                style={{
-                                                    background: isBank
-                                                        ? 'linear-gradient(135deg, #eff6ff, #dbeafe)'
-                                                        : loan.lenderType === 'INSTITUTION'
-                                                        ? 'linear-gradient(135deg, #f5f3ff, #ede9fe)'
-                                                        : 'linear-gradient(135deg, #fef3c7, #fde68a)',
-                                                    color: isBank
-                                                        ? '#255dce'
-                                                        : loan.lenderType === 'INSTITUTION'
-                                                        ? '#7c3aed'
-                                                        : '#b45309',
-                                                }}
-                                            >
-                                                <i
-                                                    className={`bi ${
-                                                        isBank
-                                                            ? 'bi-bank'
-                                                            : loan.lenderType === 'INSTITUTION'
-                                                            ? 'bi-building'
-                                                            : 'bi-person-fill'
-                                                    }`}
-                                                ></i>
-                                            </div>
-                                            <div className="rental-item-details">
-                                                <div className="rental-item-name d-flex align-items-center gap-2 flex-wrap">
-                                                    <span>{loan.lenderName}</span>
-                                                    <span className="loan-badge-chip">
-                                                        {loan.loanNumber} • {loan.lenderType}
-                                                    </span>
-                                                </div>
-                                                <div className="rental-item-time">
-                                                    <i className="bi bi-calendar-event me-1"></i>
-                                                    Start: {loan.startDate ? formatDate(loan.startDate) : 'N/A'} |
-                                                    Tenure: {loan.tenureMonths} Months |
-                                                    Rate: {loan.interestRate}% ({loan.interestType}) |
-                                                    Monthly EMI: <strong>{formatCurrency(loan.monthlyEmi)}</strong>
-                                                </div>
-                                                <div className="rental-item-time">
-                                                    {loan.accountNumber && (
-                                                        <>
-                                                            <i className="bi bi-credit-card-2-front me-1"></i>
-                                                            A/C: {loan.accountNumber} |{' '}
-                                                        </>
-                                                    )}
-                                                    {loan.phoneNumber && (
-                                                        <>
-                                                            <i className="bi bi-telephone me-1"></i>
-                                                            Phone: {loan.phoneNumber} |{' '}
-                                                        </>
-                                                    )}
-                                                    <i className="bi bi-tag me-1"></i>
-                                                    Purpose: {loan.purpose || 'General / Working Capital'}
-                                                </div>
-                                                {loan.remarks && (
-                                                    <div className="rental-item-time">
-                                                        <i className="bi bi-chat-text me-1"></i>
-                                                        Remarks: {loan.remarks}
-                                                    </div>
-                                                )}
-                                                <div className="d-flex align-items-center gap-3 flex-wrap mt-1">
-                                                    <div className={`rental-item-status ${statusClass}`}>
-                                                        <i className="bi bi-circle-fill me-1" style={{ fontSize: '8px' }}></i>
-                                                        Status: {isClosed ? 'Fully Settled / Closed' : loan.status}
-                                                    </div>
-                                                    <div
-                                                        className="d-flex align-items-center gap-2"
-                                                        style={{ fontSize: '0.8rem', color: '#64748b' }}
-                                                    >
-                                                        <span>{pctPaid.toFixed(1)}% Repaid</span>
-                                                        <div
-                                                            style={{
-                                                                width: '100px',
-                                                                height: '6px',
-                                                                backgroundColor: '#e2e8f0',
-                                                                borderRadius: '999px',
-                                                                overflow: 'hidden',
-                                                            }}
-                                                        >
-                                                            <div
-                                                                style={{
-                                                                    width: `${Math.min(100, pctPaid)}%`,
-                                                                    height: '100%',
-                                                                    backgroundColor: isClosed ? '#10b981' : '#255dce',
-                                                                    borderRadius: '999px',
-                                                                }}
-                                                            ></div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
+                        return (
+                            <div
+                                key={loan.id}
+                                className="loan-management-item-card"
+                                onClick={() =>
+                                    navigate(`/others/loan/${loan.id}`, {
+                                        state: { loan },
+                                    })
+                                }
+                                title="Click to view loan statement, schedule, and payments"
+                            >
+                                <div className="loan-management-item-header">
+                                    {/* Left: Icon + Lender Info */}
+                                    <div className="loan-management-item-info">
+                                        <div
+                                            className={`loan-management-icon-placeholder ${
+                                                isBank ? 'bank' : isInst ? 'inst' : 'person'
+                                            }`}
+                                        >
+                                            <i
+                                                className={`bi ${
+                                                    isBank ? 'bi-bank' : isInst ? 'bi-building' : 'bi-person-fill'
+                                                }`}
+                                            />
                                         </div>
-
-                                        <div className="rental-item-amount">
-                                            <div style={{ fontSize: '1.25rem', fontWeight: 'bold', color: '#0f172a' }}>
-                                                {formatCurrency(loan.principalAmount)}
+                                        <div className="loan-management-item-details">
+                                            <div className="loan-management-item-name">
+                                                {loan.lenderName}
                                             </div>
-                                            <div className="rental-card-balance-row">
-                                                <span className="rental-card-paid-text">
-                                                    Repaid: {formatCurrency(loan.totalPaid)}
-                                                </span>
-                                                {isClosed ? (
-                                                    <span className="rental-card-settled-text">
-                                                        <i className="bi bi-check-circle-fill me-1"></i>Settled
-                                                    </span>
-                                                ) : (
-                                                    <span className="rental-card-due-text">
-                                                        Due: {formatCurrency(loan.remainingBalance)}
-                                                    </span>
-                                                )}
-                                            </div>
-
-                                            <div
-                                                className="loan-card-actions-wrap d-flex align-items-center gap-2 mt-2 flex-wrap justify-content-end"
-                                                onClick={(e) => e.stopPropagation()}
-                                            >
-                                                {canRecordPayment && (
+                                            <div className="loan-management-item-meta">
+                                                <span>{loan.loanNumber}</span>
+                                                <span className="loan-meta-sep">•</span>
+                                                <span>{loan.lenderType}</span>
+                                                {loan.phoneNumber && (
                                                     <>
-                                                        <button
-                                                            type="button"
-                                                            className="loan-action-btn pay"
-                                                            onClick={() => handleOpenPayment(loan, 'PAYMENT_GIVEN')}
-                                                            title="Record EMI / Repayment paid out to lender"
-                                                        >
-                                                            <i className="bi bi-arrow-up-right"></i> Pay Given
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            className="loan-action-btn receive"
-                                                            onClick={() => handleOpenPayment(loan, 'PAYMENT_RECEIVED')}
-                                                            title="Record additional funds or loan amount received"
-                                                        >
-                                                            <i className="bi bi-arrow-down-left"></i> Receive
-                                                        </button>
+                                                        <span className="loan-meta-sep">•</span>
+                                                        <i className="bi bi-telephone" />
+                                                        <span className="loan-meta-truncate">{loan.phoneNumber}</span>
                                                     </>
                                                 )}
-                                                {canViewDetails && (
-                                                    <button
-                                                        type="button"
-                                                        className="loan-action-btn schedule"
-                                                        onClick={() => setSelectedLoanForDetail(loan)}
-                                                        title="View Amortization Schedule and Payment History"
-                                                    >
-                                                        <i className="bi bi-calendar3"></i> Schedule{' '}
-                                                        <i className="bi bi-chevron-right ms-1"></i>
-                                                    </button>
+                                            </div>
+                                            <div className="loan-management-item-meta">
+                                                <i className="bi bi-percent" />
+                                                <span>
+                                                    {loan.interestRate}% ({loan.interestType}) • {loan.tenureMonths}m
+                                                </span>
+                                                {loan.startDate && (
+                                                    <>
+                                                        <span className="loan-meta-sep">•</span>
+                                                        <i className="bi bi-calendar-event" />
+                                                        <span>{formatDate(loan.startDate)}</span>
+                                                    </>
                                                 )}
                                             </div>
                                         </div>
                                     </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </div>
+
+                                    {/* Middle: Compact Financial Badge (Due Left / Repaid) */}
+                                    <div className="loan-management-middle-financials">
+                                        {hasDue ? (
+                                            <span className="loan-due-badge">
+                                                <i className="bi bi-clock-history" />
+                                                Due Left: {formatCurrency(loan.remainingBalance)}
+                                            </span>
+                                        ) : (
+                                            <span className="loan-paid-badge">
+                                                <i className="bi bi-check-circle-fill" />
+                                                Paid: {formatCurrency(loan.totalPaid)}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* Right: Monthly EMI + Principal Box */}
+                                    <div className="loan-management-amount-box">
+                                        <span className="loan-management-emi-label">
+                                            EMI: {formatCurrency(loan.monthlyEmi)}
+                                        </span>
+                                        <span className="loan-management-amount">
+                                            {formatCurrency(loan.principalAmount)}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })
+                )}
             </div>
 
-            {/* Sticky Bottom-Right Add Loan Button (Matching Customer Page) */}
+            {/* Sticky Bottom-Right Add Loan Button */}
             {canCreateLoan && (
                 <button
                     type="button"
@@ -563,32 +540,11 @@ export const LoanManagement: React.FC = () => {
                 initialData={prefilledLoanPayload}
             />
 
-            {/* Record Payment / Receive Modal */}
-            <RecordPaymentModal
-                isOpen={Boolean(selectedLoanForPayment)}
-                onClose={() => setSelectedLoanForPayment(null)}
-                loan={selectedLoanForPayment}
-                defaultType={paymentModalType}
-                onSubmit={handleRecordPayment}
-            />
-
             {/* EMI Calculator Tool Modal */}
             <EmiCalculatorModal
                 isOpen={isCalcModalOpen}
                 onClose={() => setIsCalcModalOpen(false)}
                 onApplyToNewLoan={handleApplyFromCalculator}
-            />
-
-            {/* Loan Detail & Schedule Modal */}
-            <LoanDetailModal
-                isOpen={Boolean(selectedLoanForDetail)}
-                onClose={() => setSelectedLoanForDetail(null)}
-                loan={selectedLoanForDetail}
-                transactions={transactions}
-                onOpenPaymentModal={(l, type) => {
-                    setSelectedLoanForPayment(l);
-                    setPaymentModalType(type);
-                }}
             />
         </div>
     );

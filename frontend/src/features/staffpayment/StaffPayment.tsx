@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
 import { AddPayments } from './AddPayments';
 import { toast } from 'react-toastify';
@@ -17,17 +17,60 @@ import {
 import { usePermission } from '@/core/rbac/usePermission';
 import { calculateStaffFinancials } from '@/utils/staffFinancialUtils';
 import { useAppSettings } from '@/context/AppSettingsContext';
+import { resolveImageSrc } from '@/utils/ImageResolver';
 import '../../styles/StaffPayment.css';
+
+const StaffAvatar: React.FC<{ name?: string; imageSrc?: string | null }> = ({ name, imageSrc }) => {
+    const [imgError, setImgError] = useState(false);
+    const resolvedSrc = useMemo(() => resolveImageSrc(imageSrc), [imageSrc]);
+
+    useEffect(() => {
+        setImgError(false);
+    }, [resolvedSrc]);
+
+    if (!resolvedSrc || imgError) {
+        return (
+            <div className="staff-top-avatar-fallback">
+                {name ? name.trim().charAt(0).toUpperCase() : <i className="bi bi-person-fill" />}
+            </div>
+        );
+    }
+
+    return (
+        <img
+            src={resolvedSrc}
+            alt={name || 'Staff'}
+            className="staff-top-avatar-img"
+            onError={() => setImgError(true)}
+        />
+    );
+};
 
 export const StaffPayment: React.FC = () => {
     const navigate = useNavigate();
-    const { formatCurrency } = useAppSettings();
+    const location = useLocation();
+    const { formatCurrency, formatDate, formatTime } = useAppSettings();
 
     // Permission checks
     const { hasModule, hasPermission } = usePermission();
-    const canViewAttendance = hasModule('staffAttendance') || hasPermission('staffAttendance:list') || hasPermission('staff:list');
-    const canMarkAttendance = hasPermission('staffAttendance:create') || hasPermission('staffAttendance:update') || hasPermission('staff:update') || hasPermission('staff:create');
-    const canMakePayment = hasPermission('staffManagement:payment') || hasPermission('staffManagement:update') || hasPermission('staffManagement:create') || hasModule('staffManagement');
+    const canViewAttendance =
+        hasModule('staffAttendance') ||
+        hasModule('staffManagement') ||
+        hasPermission('staffAttendance:list') ||
+        hasPermission('staffManagement:list') ||
+        hasPermission('staff:list');
+    const canMarkAttendance =
+        hasPermission('staffAttendance:create') ||
+        hasPermission('staffAttendance:update') ||
+        hasPermission('staffManagement:update') ||
+        hasPermission('staffManagement:create') ||
+        hasPermission('staff:update') ||
+        hasPermission('staff:create');
+    const canMakePayment =
+        hasPermission('staffManagement:payment') ||
+        hasPermission('staffManagement:update') ||
+        hasPermission('staffManagement:create') ||
+        hasModule('staffManagement');
 
     // Extract staffId from route parameters
     const { id } = useParams<{ id: string }>();
@@ -35,16 +78,28 @@ export const StaffPayment: React.FC = () => {
 
     // Staff Profile State
     const [staffInfo, setStaffInfo] = useState<GetStaffResponse | null>(null);
+    const [isLoadingStaff, setIsLoadingStaff] = useState<boolean>(true);
 
-    // Attendance Modal & Date State
-    const [isAttendanceOpen, setIsAttendanceOpen] = useState<boolean>(false);
-    const [selectedDate, setSelectedDate] = useState<Date | null>(new Date());
+    // Calendar & Attendance State
+    const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState<boolean>(false);
+    const [selectedDate, setSelectedDate] = useState<Date>(new Date());
     const [currentMonth, setCurrentMonth] = useState<number>(new Date().getMonth());
     const [currentYear, setCurrentYear] = useState<number>(new Date().getFullYear());
     const [selectedStatus, setSelectedStatus] = useState<string>('present');
     const [attendanceList, setAttendanceList] = useState<StaffAttendanceRecord[]>([]);
     const [attendanceNote, setAttendanceNote] = useState<string>('');
     const [isSavingAttendance, setIsSavingAttendance] = useState<boolean>(false);
+
+    useEffect(() => {
+        if (!isAttendanceModalOpen) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setIsAttendanceModalOpen(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [isAttendanceModalOpen]);
 
     // Add Payment Modal State
     const [isAddPaymentOpen, setIsAddPaymentOpen] = useState<boolean>(false);
@@ -55,32 +110,29 @@ export const StaffPayment: React.FC = () => {
 
     const months = [
         'January', 'February', 'March', 'April', 'May', 'June',
-        'July', 'August', 'September', 'October', 'November', 'December'
+        'July', 'August', 'September', 'October', 'November', 'December',
     ];
 
-    const years = Array.from({ length: 10 }, (_, i) => new Date().getFullYear() - 5 + i);
+    const baseYear = new Date().getFullYear();
+    const minYear = Math.min(baseYear - 5, currentYear);
+    const maxYear = Math.max(baseYear + 5, currentYear);
+    const years = Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i);
 
-    // Calendar helper functions
-    const getDaysInMonth = (year: number, month: number) => {
-        return new Date(year, month + 1, 0).getDate();
-    };
-
-    const getFirstDayOfMonth = (year: number, month: number) => {
-        return new Date(year, month, 1).getDay();
-    };
-
-    const daysInMonth = getDaysInMonth(currentYear, currentMonth);
-    const firstDayOfMonth = getFirstDayOfMonth(currentYear, currentMonth);
+    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+    const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay();
 
     // Fetch payments using getPaymentList API
     const fetchPayments = useCallback(async () => {
-        if (!staffId) return;
+        if (!staffId) {
+            setIsLoadingPayments(false);
+            return;
+        }
 
         setIsLoadingPayments(true);
         try {
             const payments = await getPaymentList({
                 paymentParty: 'STAFF',
-                partyId: staffId
+                partyId: staffId,
             });
             setPaymentHistory(Array.isArray(payments) ? payments : []);
         } catch (error) {
@@ -92,7 +144,11 @@ export const StaffPayment: React.FC = () => {
 
     // Fetch staff member profile details
     const fetchStaffDetails = useCallback(async () => {
-        if (!staffId) return;
+        if (!staffId) {
+            setIsLoadingStaff(false);
+            return;
+        }
+        setIsLoadingStaff(true);
         try {
             const data = await fetchStaffById(staffId);
             if (data) {
@@ -100,6 +156,8 @@ export const StaffPayment: React.FC = () => {
             }
         } catch (error) {
             console.error('Error fetching staff profile details:', error);
+        } finally {
+            setIsLoadingStaff(false);
         }
     }, [staffId]);
 
@@ -115,22 +173,61 @@ export const StaffPayment: React.FC = () => {
     }, [staffId, canViewAttendance]);
 
     useEffect(() => {
+        if (location.state?.staff) {
+            setStaffInfo(location.state.staff as GetStaffResponse);
+            setIsLoadingStaff(false);
+        }
         void fetchPayments();
         void fetchStaffDetails();
         void fetchAttendances();
-    }, [staffId, canViewAttendance]);
+    }, [location.state, fetchPayments, fetchStaffDetails, fetchAttendances]);
 
-    // Helpers to lookup attendance
-    const getAttendanceForDate = useCallback((date: Date): StaffAttendanceRecord | undefined => {
-        return attendanceList.find((a) => isSameCalendarDay(date, a.date));
-    }, [attendanceList]);
+    // Auto-refresh when staff details are updated/deleted in StaffProfile
+    useEffect(() => {
+        const handleStaffUpdated = (e: Event) => {
+            const customEvent = e as CustomEvent<{
+                staffId?: number;
+                staff?: GetStaffResponse;
+                deleted?: boolean;
+            }>;
+            const detail = customEvent.detail;
+            if (!detail || (detail.staffId && Number(detail.staffId) === Number(staffId))) {
+                if (detail?.staff) {
+                    setStaffInfo(detail.staff);
+                }
+                void fetchStaffDetails();
+            }
+        };
 
-    const todayAttendance = useMemo(() => {
-        const now = new Date();
-        return attendanceList.find((a) => isSameCalendarDay(now, a.date));
-    }, [attendanceList]);
+        window.addEventListener('staffUpdated', handleStaffUpdated);
+        return () => window.removeEventListener('staffUpdated', handleStaffUpdated);
+    }, [staffId, fetchStaffDetails]);
 
-    // When selected date changes in calendar, sync the form inputs
+    // Merge API attendance list with nested fallback if needed
+    const effectiveAttendanceList = useMemo<StaffAttendanceRecord[]>(() => {
+        if (attendanceList.length > 0) return attendanceList;
+        if (staffInfo && Array.isArray(staffInfo.staffAttendanceEntities) && staffInfo.staffAttendanceEntities.length > 0) {
+            return staffInfo.staffAttendanceEntities.map((e) => ({
+                id: e.id,
+                staffId: e.staffId ?? staffId,
+                date: e.date,
+                status: (e.status?.toUpperCase() || 'PRESENT') as AttendanceStatusType,
+                note: e.note ?? undefined,
+                createdAt: e.createdAt,
+                updatedAt: e.updatedAt,
+            }));
+        }
+        return [];
+    }, [attendanceList, staffInfo, staffId]);
+
+    const getAttendanceForDate = useCallback(
+        (date: Date): StaffAttendanceRecord | undefined => {
+            return effectiveAttendanceList.find((a) => isSameCalendarDay(date, a.date));
+        },
+        [effectiveAttendanceList]
+    );
+
+    // Sync attendance status & note when selectedDate changes
     useEffect(() => {
         if (selectedDate) {
             const existing = getAttendanceForDate(selectedDate);
@@ -145,47 +242,75 @@ export const StaffPayment: React.FC = () => {
         }
     }, [selectedDate, getAttendanceForDate]);
 
-    // Helper to compute stats for any month/year
-    const computeStats = useCallback((targetMonth: number, targetYear: number) => {
-        const records = attendanceList.filter((a) => {
-            if (!a.date) return false;
-            if (typeof a.date === 'string') {
-                const m = a.date.match(/^(\d{4})-(\d{2})/);
-                if (m) {
-                    const y = parseInt(m[1], 10);
-                    const mo = parseInt(m[2], 10) - 1;
-                    return y === targetYear && mo === targetMonth;
+    // Compute stats for any month/year
+    const computeStats = useCallback(
+        (targetMonth: number, targetYear: number) => {
+            const records = effectiveAttendanceList.filter((a) => {
+                if (!a.date) return false;
+                if (typeof a.date === 'string') {
+                    const m = a.date.match(/^(\d{4})-(\d{2})/);
+                    if (m) {
+                        const y = parseInt(m[1], 10);
+                        const mo = parseInt(m[2], 10) - 1;
+                        return y === targetYear && mo === targetMonth;
+                    }
                 }
-            }
-            const d = new Date(a.date);
-            return !isNaN(d.getTime()) && d.getMonth() === targetMonth && d.getFullYear() === targetYear;
-        });
+                const d = new Date(a.date);
+                return !isNaN(d.getTime()) && d.getMonth() === targetMonth && d.getFullYear() === targetYear;
+            });
 
-        const presentCount = records.filter((a) => a.status === 'PRESENT').length;
-        const absentCount = records.filter((a) => a.status === 'ABSENT').length;
-        const halfDayCount = records.filter((a) => a.status === 'HALF_DAY').length;
-        const leaveCount = records.filter((a) => a.status === 'LEAVE').length;
-        const totalLogged = records.length;
-        const effectivePresent = presentCount + halfDayCount * 0.5;
-        const percentage = totalLogged > 0 ? Math.round((effectivePresent / totalLogged) * 100) : 0;
+            const presentCount = records.filter((a) => a.status === 'PRESENT').length;
+            const halfDayCount = records.filter((a) => a.status === 'HALF_DAY').length;
+            const absentCount = records.filter((a) => a.status === 'ABSENT').length;
+            const leaveCount = records.filter((a) => a.status === 'LEAVE').length;
+            const totalLogged = records.length;
+            const effectivePresent = presentCount + halfDayCount * 0.5;
+            const percentage = totalLogged > 0 ? Math.round((effectivePresent / totalLogged) * 100) : 0;
 
-        return {
-            presentCount,
-            absentCount,
-            halfDayCount,
-            leaveCount,
-            totalLogged,
-            percentage,
-        };
-    }, [attendanceList]);
+            return {
+                presentCount,
+                halfDayCount,
+                absentCount,
+                leaveCount,
+                totalLogged,
+                percentage,
+            };
+        },
+        [effectiveAttendanceList]
+    );
 
-    // This Month summary stats (strictly for current calendar month)
-    const thisMonthStats = useMemo(() => {
+    // Monthly Status synchronized with the calendar's active month & year
+    const selectedMonthStats = useMemo(() => {
+        return computeStats(currentMonth, currentYear);
+    }, [computeStats, currentMonth, currentYear]);
+
+    // Calendar month navigation helpers
+    const handlePrevMonth = () => {
+        if (currentMonth === 0) {
+            setCurrentMonth(11);
+            setCurrentYear((y) => y - 1);
+        } else {
+            setCurrentMonth((m) => m - 1);
+        }
+    };
+
+    const handleNextMonth = () => {
+        if (currentMonth === 11) {
+            setCurrentMonth(0);
+            setCurrentYear((y) => y + 1);
+        } else {
+            setCurrentMonth((m) => m + 1);
+        }
+    };
+
+    const handleJumpToToday = () => {
         const now = new Date();
-        return computeStats(now.getMonth(), now.getFullYear());
-    }, [computeStats]);
+        setCurrentMonth(now.getMonth());
+        setCurrentYear(now.getFullYear());
+        setSelectedDate(now);
+    };
 
-    // Save attendance for the selected date
+    // Save attendance for the selected date inside the Calendar popup
     const handleSaveAttendance = async () => {
         if (!staffId || !selectedDate) return;
         setIsSavingAttendance(true);
@@ -208,7 +333,7 @@ export const StaffPayment: React.FC = () => {
 
             if (success) {
                 toast.success(
-                    `Attendance for ${selectedDate.toLocaleDateString()} marked as ${statusUpper.replace('_', ' ')}!`,
+                    `Attendance for ${formatDate(selectedDate)} marked as ${statusUpper.replace('_', ' ')}!`,
                     { position: 'top-right', autoClose: 3000 }
                 );
                 await fetchAttendances();
@@ -223,95 +348,131 @@ export const StaffPayment: React.FC = () => {
         }
     };
 
-    // Quick mark today's attendance
-    const handleQuickMarkToday = async (status: AttendanceStatusType) => {
-        if (!staffId) return;
-        setIsSavingAttendance(true);
-        try {
-            const today = new Date();
-            const y = today.getFullYear();
-            const m = String(today.getMonth() + 1).padStart(2, '0');
-            const d = String(today.getDate()).padStart(2, '0');
-            const dateStr = `${y}-${m}-${d}T12:00:00.000Z`;
-
-            const success = await recordStaffAttendance({
-                staffId,
-                date: dateStr,
-                status,
-            });
-            if (success) {
-                toast.success(`Today's attendance recorded as ${status.replace('_', ' ')}!`, {
-                    position: 'top-right',
-                    autoClose: 2500,
-                });
-                await fetchAttendances();
+    // Total net payments given to staff
+    const totalGiven = useMemo(() => {
+        return paymentHistory.reduce((sum, payment) => {
+            const amt = Math.abs(Number(payment.amount) || 0);
+            if (payment.paymentCategory === 'RECEIVED') {
+                return sum - amt;
             }
-        } finally {
-            setIsSavingAttendance(false);
+            return sum + amt;
+        }, 0);
+    }, [paymentHistory]);
+
+    // Financial calculation: Due Amount, Advance Amount, Accrued Amount
+    const financials = useMemo(() => {
+        return calculateStaffFinancials(staffInfo, totalGiven, effectiveAttendanceList);
+    }, [staffInfo, totalGiven, effectiveAttendanceList]);
+
+    const sortedPayments = useMemo(() => {
+        return [...paymentHistory].sort((a, b) => {
+            const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return timeB - timeA;
+        });
+    }, [paymentHistory]);
+
+    const handleProfileClick = () => {
+        if (!staffId) {
+            toast.error('Staff ID not available');
+            return;
+        }
+        navigate(`/staff/profile/${staffId}`, {
+            state: { staff: staffInfo },
+        });
+    };
+
+    const handleCall = () => {
+        if (staffInfo?.phone) {
+            window.location.href = `tel:${staffInfo.phone}`;
+        } else {
+            toast.info('No phone number available for this staff member.');
         }
     };
 
-
-    // Calculate total money given / total paid to staff
-    const calculateTotals = (history: GetPaymentResponse[]) => {
-        return history.reduce(
-            (acc, payment) => {
-                acc.totalGiven += Math.abs(payment.amount || 0);
-                return acc;
-            },
-            { totalGiven: 0 }
-        );
-    };
-
-    const totals = calculateTotals(paymentHistory);
-
-    // Live financial balance: Due Left or Advance
-    const financials = useMemo(() => {
-        return calculateStaffFinancials(staffInfo, totals.totalGiven, attendanceList);
-    }, [staffInfo, totals.totalGiven, attendanceList]);
-
-    const handleOpenAddPayment = () => setIsAddPaymentOpen(true);
-    const handleCloseAddPayment = () => setIsAddPaymentOpen(false);
-
     const handleSavePayment = () => {
         void fetchPayments();
-        handleCloseAddPayment();
+        setIsAddPaymentOpen(false);
+    };
+
+    const selectedDateRecord = selectedDate ? getAttendanceForDate(selectedDate) : undefined;
+    const selectedDateConfig = selectedDateRecord ? getAttendanceConfig(selectedDateRecord.status) : undefined;
+
+    const getPaymentModeIcon = (mode?: string) => {
+        const m = (mode || '').toUpperCase();
+        if (m === 'QR') return 'bi-qr-code';
+        if (m === 'CARD' || m === 'ONLINE') return 'bi-credit-card';
+        return 'bi-cash-coin';
     };
 
     return (
         <div className="staff-payment-container">
             <Sidebar />
 
-            <div className="staff-payment-main">
-                {/* Header Navigation & Actions */}
-                <div className="staff-payment-header">
-                    <div className="staff-payment-header-left">
-                        <div className="staff-payment-header-icon">
-                            <i className="bi bi-wallet2"></i>
+            <main className="staff-payment-main">
+                {/* 1. Top Staff Profile Card (Staff Name & Phone centered like Customer Statements) */}
+                <div className="staff-top-profile-card">
+                    <div className="staff-top-header-left">
+                        {financials.primarySalary ? (
+                            <div className="staff-salary-chip" title="Configured base salary">
+                                <i className="bi bi-wallet2" />
+                                <span>
+                                    {financials.primarySalary.salaryType || 'Salary'}:{' '}
+                                    <strong>{formatCurrency(financials.primarySalary.amount || 0)}</strong>
+                                </span>
+                            </div>
+                        ) : (
+                            <div className="staff-salary-chip">
+                                <i className="bi bi-person-badge" />
+                                <span>Staff Statement</span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="staff-top-profile-info">
+                        <div
+                            className="staff-top-avatar-wrapper"
+                            onClick={handleProfileClick}
+                            title="View or edit staff profile"
+                        >
+                            <StaffAvatar name={staffInfo?.name} imageSrc={staffInfo?.profileImageUrl} />
                         </div>
-                        <div>
-                            {/*<h1 className="staff-payment-header-title">Staff Payment & Statements</h1>*/}
-                            <p className="staff-payment-header-subtitle">
-                                Payout records and attendance tracking for {staffInfo?.name || `Staff #${staffId}`}
-                            </p>
+                        <div className="staff-top-details">
+                            <h2
+                                className="staff-top-name"
+                                onClick={handleProfileClick}
+                                title="View or edit staff profile"
+                            >
+                                {isLoadingStaff ? 'Loading...' : staffInfo?.name || `Staff Member #${staffId}`}
+                            </h2>
+                            <div className="staff-top-meta-row">
+                                <span>
+                                    <i className="bi bi-telephone me-1" />
+                                    {staffInfo?.phone || 'No phone'}
+                                </span>
+                                {staffInfo?.address && (
+                                    <>
+                                        <span>•</span>
+                                        <span>
+                                            <i className="bi bi-geo-alt me-1" />
+                                            {staffInfo.address}
+                                        </span>
+                                    </>
+                                )}
+                            </div>
                         </div>
                     </div>
 
-                    <div className="staff-payment-header-actions">
-                        {/* Open Attendance Modal Button */}
-                        {canViewAttendance && (
-                            <button
-                                type="button"
-                                className="staff-payment-btn-attendance"
-                                onClick={() => setIsAttendanceOpen(true)}
-                                title="View Attendance Calendar"
-                            >
-                                <i className="bi bi-calendar-check"></i>
-                                <span>Attendance</span>
-                            </button>
-                        )}
-
-                        {/* Cross Sign on Right Side instead of Back to Staff button */}
+                    <div className="staff-top-header-right">
+                        <button
+                            type="button"
+                            className="staff-top-call-btn"
+                            onClick={handleCall}
+                            title={staffInfo?.phone || 'No phone number available'}
+                        >
+                            <i className="bi bi-telephone" />
+                            <span>Call</span>
+                        </button>
                         <button
                             type="button"
                             className="staff-payment-close-btn"
@@ -319,443 +480,321 @@ export const StaffPayment: React.FC = () => {
                             aria-label="Back to Staff"
                             title="Back to Staff"
                         >
-                            <i className="bi bi-x-lg"></i>
+                            <i className="bi bi-x-lg" />
                         </button>
                     </div>
                 </div>
 
-                {/* Staff Profile Banner */}
-                <div className="staff-profile-notes-banner">
-                    <div className="staff-profile-header-row">
-                        <div className="staff-profile-user-info">
-                            <div className="staff-profile-avatar">
-                                {staffInfo?.profileImageUrl ? (
-                                    <img
-                                        src={staffInfo.profileImageUrl}
-                                        alt={staffInfo.name}
-                                    />
-                                ) : (
-                                    <i className="bi bi-person-fill" />
-                                )}
-                            </div>
-                            <div className="staff-profile-meta">
-                                <h2 className="staff-profile-name">
-                                    {staffInfo?.name || `Staff Member #${staffId}`}
-                                </h2>
-                                <div className="staff-profile-contact-list">
-                                    {staffInfo?.phone && (
-                                        <span className="staff-profile-contact-item">
-                                            <i className="bi bi-telephone" />
-                                            {staffInfo.phone}
-                                        </span>
-                                    )}
-                                    {staffInfo?.email && (
-                                        <span className="staff-profile-contact-item">
-                                            <i className="bi bi-envelope" />
-                                            {staffInfo.email}
-                                        </span>
-                                    )}
-                                    {staffInfo?.address && (
-                                        <span className="staff-profile-contact-item">
-                                            <i className="bi bi-geo-alt" />
-                                            {staffInfo.address}
-                                        </span>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Quick Action: Attendance Calendar */}
-                        {canViewAttendance && (
-                            <div className="staff-profile-quick-actions">
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAttendanceOpen(true)}
-                                    className="staff-profile-btn-attendance"
-                                    title="Open Attendance Calendar"
-                                >
+                {/* 2. Two-Column Section: Left = Attendance Calendar Button, Right = Monthly Status */}
+                {canViewAttendance && (
+                    <div className="staff-attendance-split-grid">
+                        {/* Left: One Button to Open Attendance Calendar Popup */}
+                        <div className="staff-attendance-calendar-trigger-box">
+                            <button
+                                type="button"
+                                className="staff-attendance-calendar-trigger-btn"
+                                onClick={() => setIsAttendanceModalOpen(true)}
+                            >
+                                <div className="staff-attendance-trigger-icon">
                                     <i className="bi bi-calendar3" />
-                                    <span>Attendance Calendar</span>
-                                </button>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Attendance Overview & Quick Log Bar */}
-                    {canViewAttendance && (
-                        <div className="staff-attendance-quick-bar">
-                            <div className="staff-attendance-today-section">
-                                <div className="staff-attendance-today-label">
-                                    <i className="bi bi-calendar-check" />
-                                    <span>Today:</span>
                                 </div>
-                                {todayAttendance ? (
-                                    (() => {
-                                        const cfg = getAttendanceConfig(todayAttendance.status);
-                                        return (
-                                            <span
-                                                style={{
-                                                    padding: '0.2rem 0.6rem',
-                                                    borderRadius: '6px',
-                                                    fontWeight: 700,
-                                                    fontSize: '0.78rem',
-                                                    letterSpacing: '0.3px',
-                                                    background: cfg ? cfg.bgColor : '#e2e8f0',
-                                                    color: cfg ? cfg.darkColor : '#334155',
-                                                    border: cfg ? `1px solid ${cfg.color}40` : 'none',
-                                                }}
-                                            >
-                                                {cfg ? cfg.label : todayAttendance.status.replace('_', ' ')}
-                                            </span>
-                                        );
-                                    })()
-                                ) : (
-                                    <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontStyle: 'italic' }}>
-                                        Not recorded
+                                <div className="staff-attendance-trigger-content">
+                                    <span className="staff-attendance-trigger-title">Attendance Calendar</span>
+                                    <span className="staff-attendance-trigger-sub">
+                                        {months[currentMonth]} {currentYear} • Open calendar
                                     </span>
-                                )}
+                                </div>
+                                <i className="bi bi-chevron-right staff-attendance-trigger-arrow" />
+                            </button>
+                        </div>
 
-                                {/* Quick Action Buttons */}
-                                {canMarkAttendance && (
-                                    <div className="staff-attendance-mark-btns">
-                                        {ATTENDANCE_STATUS_LIST.map((btn) => (
-                                            <button
-                                                key={btn.key}
-                                                type="button"
-                                                disabled={isSavingAttendance}
-                                                onClick={() => void handleQuickMarkToday(btn.key)}
-                                                className="staff-attendance-mark-btn"
-                                                style={{
-                                                    border: `1px solid ${btn.color}40`,
-                                                    background: todayAttendance?.status === btn.key ? btn.color : btn.bgColor,
-                                                    color: todayAttendance?.status === btn.key ? btn.textColor : btn.color,
-                                                }}
-                                            >
-                                                {btn.label}
-                                            </button>
-                                        ))}
+                        {/* Right: Monthly Status Card (Present, Half Day, Absent, Leave) */}
+                        <section className="staff-monthly-status-card">
+                            <div className="staff-monthly-status-header">
+                                <div className="staff-monthly-status-title-group">
+                                    <div className="staff-monthly-status-icon">
+                                        <i className="bi bi-bar-chart-line-fill" />
                                     </div>
-                                )}
-                            </div>
-
-                            {/* Monthly summary pill tags */}
-                            <div className="staff-attendance-monthly-stats">
-                                <span style={{ color: '#64748b', fontWeight: 600 }}>This Month:</span>
-                                {ATTENDANCE_STATUS_LIST.map((statusItem) => {
-                                    const count =
-                                        statusItem.key === 'PRESENT'
-                                            ? thisMonthStats.presentCount
-                                            : statusItem.key === 'HALF_DAY'
-                                            ? thisMonthStats.halfDayCount
-                                            : statusItem.key === 'ABSENT'
-                                            ? thisMonthStats.absentCount
-                                            : thisMonthStats.leaveCount;
-                                    return (
-                                        <span key={statusItem.key} style={{ color: statusItem.color, fontWeight: 700 }}>
-                                            <i className={`bi ${statusItem.icon} me-1`} />
-                                            {count} {statusItem.label}
+                                    <div>
+                                        <h3>Monthly Status</h3>
+                                        <span>
+                                            {months[currentMonth]} {currentYear}
                                         </span>
-                                    );
-                                })}
-                                <button
-                                    type="button"
-                                    onClick={() => setIsAttendanceOpen(true)}
-                                    className="staff-attendance-calendar-link"
-                                >
-                                    Calendar &rarr;
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                </div>
+                                    </div>
+                                </div>
 
-                {/* Summary Cards */}
-                <div className="staff-payment-summary-cards">
-                    {/* Due Left or Advance Balance Card */}
-                    {financials.due > 0 ? (
-                        <div className="staff-payment-summary-card staff-payment-due-card">
-                            <div className="staff-payment-card-content">
-                                <div className="staff-payment-icon staff-payment-icon-danger">
-                                    <i className="bi bi-clock-history"></i>
-                                </div>
-                                <div className="staff-payment-card-info">
-                                    <span className="staff-payment-summary-title">Due Amount Left</span>
-                                    <div className="staff-payment-summary-amount" style={{ color: '#dc2626' }}>
-                                        {formatCurrency(financials.due)}
-                                    </div>
-                                    <span className="staff-payment-card-subtitle">
-                                        Accrued {formatCurrency(financials.accrued)} − Paid {formatCurrency(financials.paid)}
-                                    </span>
+                                <div className="staff-monthly-rate-pill">
+                                    <span>{selectedMonthStats.percentage}% Rate</span>
                                 </div>
                             </div>
-                        </div>
-                    ) : financials.advance > 0 ? (
-                        <div className="staff-payment-summary-card staff-payment-advance-card">
-                            <div className="staff-payment-card-content">
-                                <div className="staff-payment-icon staff-payment-icon-primary">
-                                    <i className="bi bi-arrow-up-right-circle-fill"></i>
-                                </div>
-                                <div className="staff-payment-card-info">
-                                    <span className="staff-payment-summary-title">Advance Payment</span>
-                                    <div className="staff-payment-summary-amount" style={{ color: '#255DCE' }}>
-                                        {formatCurrency(financials.advance)}
-                                    </div>
-                                    <span className="staff-payment-card-subtitle">
-                                        Advance payout exceeding accrued salary
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    ) : (
-                        <div className="staff-payment-summary-card staff-payment-settled-card">
-                            <div className="staff-payment-card-content">
-                                <div className="staff-payment-icon" style={{ background: '#dcfce7', color: '#16a34a' }}>
-                                    <i className="bi bi-check-circle-fill"></i>
-                                </div>
-                                <div className="staff-payment-card-info">
-                                    <span className="staff-payment-summary-title">Balance Settled</span>
-                                    <div className="staff-payment-summary-amount" style={{ color: '#16a34a' }}>
-                                        {formatCurrency(0)}
-                                    </div>
-                                    <span className="staff-payment-card-subtitle">
-                                        All accrued salary fully paid
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
-                    )}
 
-                    {/* Total Given / Disbursed Card */}
-                    <div className="staff-payment-summary-card">
-                        <div className="staff-payment-card-content">
-                            <div className="staff-payment-icon staff-payment-icon-success">
-                                <i className="bi bi-cash-stack"></i>
-                            </div>
-                            <div className="staff-payment-card-info">
-                                <span className="staff-payment-summary-title">Payment Given</span>
-                                <div className="staff-payment-summary-amount" style={{ color: '#059669' }}>
-                                    {formatCurrency(totals.totalGiven)}
+                            <div className="staff-monthly-status-grid">
+                                <div className="staff-status-stat-box status-present">
+                                    <div className="staff-status-stat-top">
+                                        <span className="staff-status-stat-icon">
+                                            <i className="bi bi-check-circle-fill" />
+                                        </span>
+                                        <span className="staff-status-stat-label">Present</span>
+                                    </div>
+                                    <div className="staff-status-stat-count">
+                                        {selectedMonthStats.presentCount}
+                                    </div>
                                 </div>
-                                <span className="staff-payment-card-subtitle">Total payments disbursed to staff</span>
+
+                                <div className="staff-status-stat-box status-halfday">
+                                    <div className="staff-status-stat-top">
+                                        <span className="staff-status-stat-icon">
+                                            <i className="bi bi-clock-fill" />
+                                        </span>
+                                        <span className="staff-status-stat-label">Half Day</span>
+                                    </div>
+                                    <div className="staff-status-stat-count">
+                                        {selectedMonthStats.halfDayCount}
+                                    </div>
+                                </div>
+
+                                <div className="staff-status-stat-box status-absent">
+                                    <div className="staff-status-stat-top">
+                                        <span className="staff-status-stat-icon">
+                                            <i className="bi bi-x-circle-fill" />
+                                        </span>
+                                        <span className="staff-status-stat-label">Absent</span>
+                                    </div>
+                                    <div className="staff-status-stat-count">
+                                        {selectedMonthStats.absentCount}
+                                    </div>
+                                </div>
+
+                                <div className="staff-status-stat-box status-leave">
+                                    <div className="staff-status-stat-top">
+                                        <span className="staff-status-stat-icon">
+                                            <i className="bi bi-calendar2-minus" />
+                                        </span>
+                                        <span className="staff-status-stat-label">Leave</span>
+                                    </div>
+                                    <div className="staff-status-stat-count">
+                                        {selectedMonthStats.leaveCount}
+                                    </div>
+                                </div>
                             </div>
-                        </div>
+                        </section>
                     </div>
+                )}
 
-                    {/* Accrued Salary to Date Card */}
-                    <div className="staff-payment-summary-card">
+                {/* 3. Three Summary Boxes: Due Amount, Advance Amount, Accrued Amount */}
+                <div className="staff-payment-three-boxes">
+                    <div className="staff-payment-summary-card staff-payment-due-card">
                         <div className="staff-payment-card-content">
-                            <div className="staff-payment-icon" style={{ background: '#e0f2fe', color: '#0284c7' }}>
-                                <i className="bi bi-calendar3-range"></i>
+                            <div className="staff-payment-icon staff-payment-icon-danger">
+                                <i className="bi bi-clock-history" />
                             </div>
                             <div className="staff-payment-card-info">
-                                <span className="staff-payment-summary-title">Accrued Salary</span>
-                                <div className="staff-payment-summary-amount" style={{ color: '#0284c7' }}>
-                                    {formatCurrency(financials.accrued)}
+                                <span className="staff-payment-summary-title">Due Amount</span>
+                                <div className="staff-payment-summary-amount" style={{ color: '#dc2626' }}>
+                                    {formatCurrency(financials.due)}
                                 </div>
                                 <span className="staff-payment-card-subtitle">
-                                    {financials.primarySalary?.salaryType || 'Salary'} salary calculated to date
+                                    {financials.due > 0
+                                        ? `Accrued ${formatCurrency(financials.accrued)} − Paid ${formatCurrency(financials.paid)}`
+                                        : 'No pending salary dues'}
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    {/* Total Transactions Card */}
-                    <div className="staff-payment-summary-card staff-payment-transactions-card">
+                    <div className="staff-payment-summary-card staff-payment-advance-card">
                         <div className="staff-payment-card-content">
                             <div className="staff-payment-icon staff-payment-icon-primary">
-                                <i className="bi bi-receipt-cutoff"></i>
+                                <i className="bi bi-arrow-up-right-circle-fill" />
                             </div>
                             <div className="staff-payment-card-info">
-                                <span className="staff-payment-summary-title">Payment Transactions</span>
-                                <div className="staff-payment-summary-amount" style={{ color: '#021861' }}>
-                                    {paymentHistory.length} {paymentHistory.length === 1 ? 'Record' : 'Records'}
+                                <span className="staff-payment-summary-title">Advance Amount</span>
+                                <div className="staff-payment-summary-amount" style={{ color: '#255DCE' }}>
+                                    {formatCurrency(financials.advance)}
                                 </div>
-                                <span className="staff-payment-card-subtitle">Total payouts recorded</span>
+                                <span className="staff-payment-card-subtitle">
+                                    {financials.advance > 0
+                                        ? 'Paid exceeding accrued salary'
+                                        : `Total Paid: ${formatCurrency(financials.paid)}`}
+                                </span>
                             </div>
                         </div>
                     </div>
 
-                    {/* Attendance Rate Card */}
-                    {canViewAttendance && (
-                        <div className="staff-payment-summary-card staff-payment-attendance-card">
-                            <div className="staff-payment-card-content">
-                                <div className="staff-payment-icon staff-payment-icon-success">
-                                    <i className="bi bi-calendar2-check"></i>
+                    <div className="staff-payment-summary-card staff-payment-accrued-card">
+                        <div className="staff-payment-card-content">
+                            <div className="staff-payment-icon staff-payment-icon-accrued">
+                                <i className="bi bi-calendar3-range" />
+                            </div>
+                            <div className="staff-payment-card-info">
+                                <span className="staff-payment-summary-title">Accrued Amount</span>
+                                <div className="staff-payment-summary-amount" style={{ color: '#0284c7' }}>
+                                    {formatCurrency(financials.accrued)}
                                 </div>
-                                <div className="staff-payment-card-info">
-                                    <span className="staff-payment-summary-title">Present This Month</span>
-                                    <div className="staff-payment-summary-amount" style={{ color: '#059669' }}>
-                                        {thisMonthStats.presentCount} {thisMonthStats.presentCount === 1 ? 'Day' : 'Days'}
-                                    </div>
-                                    <span className="staff-payment-card-subtitle">
-                                        {thisMonthStats.totalLogged > 0
-                                            ? `${thisMonthStats.percentage}% attendance rate`
-                                            : 'No logs for this month'}
-                                    </span>
-                                </div>
+                                <span className="staff-payment-card-subtitle">
+                                    {financials.primarySalary?.salaryType || 'Salary'} earned to date (
+                                    {financials.effectiveDays ?? 0} days)
+                                </span>
                             </div>
                         </div>
-                    )}
+                    </div>
                 </div>
 
-                {/* Main Content Area: Payment History Statement List */}
-                <div className="staff-payment-card" style={{ padding: 0, border: 'none', background: 'transparent' }}>
-                    <div className="staff-payment-history-card" style={{ width: '100%' }}>
-                        <div className="staff-payment-history-header">
-                            <div className="staff-payment-history-title">
-                                <i className="bi bi-clock-history"></i>
-                                <div>
-                                    <h3>Salary & Payment History</h3>
-                                    <span>Statement record of payments made to staff</span>
-                                </div>
+                {/* 4. Salary Transactions List (Payment Mode, Date/Time, Remarks) */}
+                <section className="staff-payment-history-card">
+                    <div className="staff-payment-history-header">
+                        <div className="staff-payment-history-title">
+                            <i className="bi bi-receipt-cutoff" />
+                            <div>
+                                <h3>Salary Transactions</h3>
+                                <span>
+                                    {paymentHistory.length}{' '}
+                                    {paymentHistory.length === 1 ? 'transaction' : 'transactions'} • Total Paid:{' '}
+                                    {formatCurrency(totalGiven)}
+                                </span>
                             </div>
                         </div>
+                    </div>
 
-                        {/* Transaction List */}
-                        <div className="staff-payment-history-list" style={{ maxHeight: '550px', overflowY: 'auto' }}>
-                            {isLoadingPayments ? (
-                                <div style={{ padding: '2rem', textAlign: 'center', color: '#6c757d' }}>
-                                    <i className="bi bi-hourglass-split me-2"></i>
-                                    Loading statement history...
-                                </div>
-                            ) : paymentHistory.length === 0 ? (
-                                <div style={{ padding: '2rem', textAlign: 'center', color: '#6c757d' }}>
-                                    <i className="bi bi-inbox me-2"></i>
-                                    No payment records found
-                                </div>
-                            ) : (
-                                Object.entries(
-                                    paymentHistory.reduce((groups, transaction) => {
-                                        const date = new Date(transaction.createdAt).toISOString().split('T')[0];
-                                        if (!groups[date]) groups[date] = [];
-                                        groups[date].push(transaction);
-                                        return groups;
-                                    }, {} as Record<string, GetPaymentResponse[]>)
-                                )
-                                    .sort(([dateA], [dateB]) => new Date(dateB).getTime() - new Date(dateA).getTime())
-                                    .map(([date, transactions]) => (
-                                        <div key={date} style={{ marginBottom: '1.25rem' }}>
-                                            <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#6c757d', marginBottom: '0.5rem' }}>
-                                                {new Date(date).toLocaleDateString(undefined, {
-                                                    weekday: 'short',
-                                                    year: 'numeric',
-                                                    month: 'short',
-                                                    day: 'numeric'
-                                                })}
+                    <div className="staff-payment-history-list">
+                        {isLoadingPayments ? (
+                            <div className="staff-payment-empty-state">
+                                <i className="bi bi-hourglass-split me-2" />
+                                Loading salary transactions...
+                            </div>
+                        ) : sortedPayments.length === 0 ? (
+                            <div className="staff-payment-empty-state">
+                                <i className="bi bi-inbox me-2" />
+                                No salary transactions found
+                            </div>
+                        ) : (
+                            sortedPayments.map((transaction) => {
+                                const isReceived = transaction.paymentCategory === 'RECEIVED';
+                                const formattedDate = formatDate(transaction.createdAt);
+                                const formattedTime = formatTime(transaction.createdAt);
+                                const paymentMode = transaction.paymentType || 'CASH';
+
+                                return (
+                                    <div key={transaction.id} className="staff-payment-history-item">
+                                        <div className="staff-payment-history-details">
+                                            <div className="staff-payment-history-top-row">
+                                                <span
+                                                    className={
+                                                        isReceived ? 'staff-payment-paid' : 'staff-payment-due'
+                                                    }
+                                                >
+                                                    {isReceived ? 'Payment Returned' : 'Salary Paid'}
+                                                </span>
+                                                <div className="staff-payment-history-total">
+                                                    {formatCurrency(Math.abs(transaction.amount || 0))}
+                                                </div>
                                             </div>
 
-                                            {transactions
-                                                .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-                                                .map((transaction) => (
-                                                    <div key={transaction.id} className="staff-payment-history-item">
-                                                        <div className="staff-payment-history-details">
-                                                            {/* Top Row: Badge & Total Amount */}
-                                                            <div className="staff-payment-history-top-row">
-                                                                <span className="staff-payment-due" style={{ fontSize: '0.7rem', padding: '0.15rem 0.5rem' }}>
-                                                                    Payment Given
-                                                                </span>
-                                                                <div className="staff-payment-history-total">
-                                                                    {formatCurrency(Math.abs(transaction.amount))}
-                                                                </div>
-                                                            </div>
+                                            <div className="staff-payment-history-row">
+                                                <span className="staff-payment-history-label">
+                                                    <i className={`bi ${getPaymentModeIcon(paymentMode)}`} />
+                                                    Payment Mode:
+                                                </span>
+                                                <span className="staff-payment-history-value">
+                                                    <span className="staff-payment-mode-badge">{paymentMode}</span>
+                                                </span>
+                                            </div>
 
-                                                            {/* Mode / Type */}
-                                                            <div className="staff-payment-history-row">
-                                                                <span className="staff-payment-history-label">
-                                                                    <i className="bi bi-credit-card"></i>
-                                                                    Payment Mode
-                                                                </span>
-                                                                <span className="staff-payment-history-value">
-                                                                    {transaction.paymentType || 'Cash'}
-                                                                </span>
-                                                            </div>
+                                            <div className="staff-payment-history-row">
+                                                <span className="staff-payment-history-label">
+                                                    <i className="bi bi-clock" />
+                                                    Date/Time:
+                                                </span>
+                                                <span className="staff-payment-history-value">
+                                                    {formattedDate}
+                                                    {formattedTime ? ` ${formattedTime}` : ''}
+                                                </span>
+                                            </div>
 
-                                                            {/* Time */}
-                                                            <div className="staff-payment-history-row">
-                                                                <span className="staff-payment-history-label">
-                                                                    <i className="bi bi-clock"></i>
-                                                                    Time
-                                                                </span>
-                                                                <span className="staff-payment-history-value">
-                                                                    {new Date(transaction.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                                                </span>
-                                                            </div>
-
-                                                            {/* Remarks */}
-                                                            {transaction.remarks && (
-                                                                <div className="staff-payment-history-row">
-                                                                    <span className="staff-payment-history-label">
-                                                                        <i className="bi bi-chat-text"></i>
-                                                                        Remarks
-                                                                    </span>
-                                                                    <span className="staff-payment-history-value">
-                                                                        {transaction.remarks}
-                                                                    </span>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </div>
-                                                ))}
+                                            <div className="staff-payment-history-row">
+                                                <span className="staff-payment-history-label">
+                                                    <i className="bi bi-chat-text" />
+                                                    Remarks:
+                                                </span>
+                                                <span className="staff-payment-history-value">
+                                                    {transaction.remarks?.trim() ? transaction.remarks : '-'}
+                                                </span>
+                                            </div>
                                         </div>
-                                    ))
-                            )}
-                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
                     </div>
-                </div>
-            </div>
+                </section>
+            </main>
 
-            {/* Sticky Bottom-Right Add Payment Button (Fixed viewport position) */}
+            {/* Sticky Bottom-Right Add Payment Button */}
             {canMakePayment && (
                 <button
                     type="button"
                     className="staff-payment-sticky-add-button"
-                    onClick={handleOpenAddPayment}
+                    onClick={() => setIsAddPaymentOpen(true)}
                     aria-label="Add Payment"
                     title="Add Payment to Staff"
                 >
-                    <i className="bi bi-plus-lg"></i>
+                    <i className="bi bi-plus-lg" />
                     <span>Add Payment</span>
                 </button>
             )}
 
-            {/* ATTENDANCE POPUP MODAL */}
-            {isAttendanceOpen && (
+            {/* ATTENDANCE CALENDAR POPUP MODAL */}
+            {isAttendanceModalOpen && (
                 <div
                     className="staff-payment-attendance-modal-overlay"
-                    onClick={() => setIsAttendanceOpen(false)}
+                    onClick={() => setIsAttendanceModalOpen(false)}
                 >
                     <div
                         className="staff-payment-attendance-modal-content"
                         onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="staff-attendance-modal-title"
                     >
-                        {/* Header & Close Button */}
                         <div className="staff-payment-modal-header">
                             <div className="staff-payment-calendar-title">
                                 <div className="staff-payment-calendar-title-icon">
-                                    <i className="bi bi-calendar3"></i>
+                                    <i className="bi bi-calendar3" />
                                 </div>
                                 <div>
-                                    <h3 style={{ margin: 0 }}>Staff Attendance</h3>
-                                    <span>Track and update staff attendance details</span>
+                                    <h3 id="staff-attendance-modal-title">Attendance Calendar</h3>
+                                    <span>
+                                        {staffInfo?.name || `Staff #${staffId}`} • Track and update attendance
+                                    </span>
                                 </div>
                             </div>
 
                             <button
                                 type="button"
-                                onClick={() => setIsAttendanceOpen(false)}
+                                onClick={() => setIsAttendanceModalOpen(false)}
                                 className="staff-payment-modal-close"
                                 aria-label="Close"
                             >
-                                <i className="bi bi-x-lg"></i>
+                                <i className="bi bi-x-lg" />
                             </button>
                         </div>
 
-                        {/* Calendar Controls */}
-                        <div className="staff-payment-calendar-controls">
+                        {/* Month & Year Controls */}
+                        <div className="staff-payment-calendar-controls staff-modal-calendar-controls">
+                            <button
+                                type="button"
+                                className="staff-calendar-nav-btn"
+                                onClick={handlePrevMonth}
+                                aria-label="Previous month"
+                                title="Previous month"
+                            >
+                                <i className="bi bi-chevron-left" />
+                            </button>
                             <select
                                 className="staff-payment-calendar-select"
                                 value={currentMonth}
                                 onChange={(e) => setCurrentMonth(Number(e.target.value))}
+                                aria-label="Select month"
                             >
                                 {months.map((month, index) => (
                                     <option key={month} value={index}>
@@ -763,11 +802,11 @@ export const StaffPayment: React.FC = () => {
                                     </option>
                                 ))}
                             </select>
-
                             <select
                                 className="staff-payment-calendar-select staff-payment-year-select"
                                 value={currentYear}
                                 onChange={(e) => setCurrentYear(Number(e.target.value))}
+                                aria-label="Select year"
                             >
                                 {years.map((year) => (
                                     <option key={year} value={year}>
@@ -775,6 +814,23 @@ export const StaffPayment: React.FC = () => {
                                     </option>
                                 ))}
                             </select>
+                            <button
+                                type="button"
+                                className="staff-calendar-nav-btn"
+                                onClick={handleNextMonth}
+                                aria-label="Next month"
+                                title="Next month"
+                            >
+                                <i className="bi bi-chevron-right" />
+                            </button>
+                            <button
+                                type="button"
+                                className="staff-calendar-today-btn"
+                                onClick={handleJumpToToday}
+                                title="Jump to current month and today"
+                            >
+                                Today
+                            </button>
                         </div>
 
                         {/* Calendar Grid */}
@@ -804,6 +860,7 @@ export const StaffPayment: React.FC = () => {
                                     date.getDate() === selectedDate.getDate() &&
                                     date.getMonth() === selectedDate.getMonth() &&
                                     date.getFullYear() === selectedDate.getFullYear();
+                                const isToday = isSameCalendarDay(new Date(), date);
                                 const rec = getAttendanceForDate(date);
                                 const statusConfig = rec ? getAttendanceConfig(rec.status) : undefined;
 
@@ -811,7 +868,10 @@ export const StaffPayment: React.FC = () => {
                                     'staff-payment-calendar-date',
                                     statusConfig ? `attendance-${statusConfig.key.toLowerCase().replace('_', '-')}` : '',
                                     isSelected ? 'staff-payment-selected-date' : '',
-                                ].filter(Boolean).join(' ');
+                                    isToday ? 'staff-payment-today-date' : '',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' ');
 
                                 return (
                                     <button
@@ -823,23 +883,9 @@ export const StaffPayment: React.FC = () => {
                                         onClick={() => setSelectedDate(date)}
                                         title={
                                             statusConfig
-                                                ? `${date.toLocaleDateString()}: ${statusConfig.label}${rec?.note ? ` (${rec.note})` : ''}`
-                                                : date.toLocaleDateString()
+                                                ? `${formatDate(date)}: ${statusConfig.label}${rec?.note ? ` (${rec.note})` : ''}`
+                                                : formatDate(date)
                                         }
-                                        style={{
-                                            position: 'relative',
-                                            ...(statusConfig ? {
-                                                backgroundColor: statusConfig.color,
-                                                color: statusConfig.textColor,
-                                                borderColor: statusConfig.color,
-                                                fontWeight: 700,
-                                            } : {}),
-                                            ...(isSelected && statusConfig ? {
-                                                boxShadow: '0 0 0 2px #ffffff, 0 0 0 4.5px #255DCE, 0 4px 10px rgba(0, 0, 0, 0.25)',
-                                                transform: 'scale(1.05)',
-                                                zIndex: 2,
-                                            } : {}),
-                                        }}
                                     >
                                         <span>{index + 1}</span>
                                     </button>
@@ -847,7 +893,7 @@ export const StaffPayment: React.FC = () => {
                             })}
                         </div>
 
-                        {/* Calendar Attendance Legend */}
+                        {/* Calendar Legend */}
                         <div className="staff-payment-calendar-legend">
                             {ATTENDANCE_STATUS_LIST.map((item) => (
                                 <span key={item.key} className="staff-payment-legend-item">
@@ -855,148 +901,143 @@ export const StaffPayment: React.FC = () => {
                                         className="staff-payment-legend-color"
                                         style={{ backgroundColor: item.color }}
                                     />
-                                    <span className="staff-payment-legend-label">{item.label}</span>
+                                    <span className="staff-payment-legend-label">
+                                        {item.key === 'HALF_DAY' ? 'Half Day' : item.label}
+                                    </span>
                                 </span>
                             ))}
                         </div>
 
-                        {/* Attendance Status Radios */}
-                        <div className="staff-payment-attendance-section">
-                            <div className="staff-payment-section-label">
-                                <i className="bi bi-person-check me-1"></i>
-                                Attendance Status {selectedDate ? `for ${selectedDate.toLocaleDateString()}` : ''}
-                            </div>
-
-                            <div className="staff-payment-attendance-status">
-                                {ATTENDANCE_STATUS_LIST.map((item) => {
-                                    const isChecked = selectedStatus === item.radioValue;
-                                    return (
-                                        <label key={item.key} className="staff-payment-status-item">
-                                            <input
-                                                type="radio"
-                                                name="attendance"
-                                                value={item.radioValue}
-                                                checked={isChecked}
-                                                onChange={(e) => setSelectedStatus(e.target.value)}
-                                                className="staff-payment-radio-button"
-                                            />
+                        {canMarkAttendance && (
+                            <>
+                                <div className="staff-payment-attendance-section">
+                                    <div className="staff-payment-section-label">
+                                        <span>
+                                            <i className="bi bi-person-check me-1" />
+                                            Attendance Status for {formatDate(selectedDate)}
+                                        </span>
+                                        {selectedDateConfig && (
                                             <span
-                                                className={`staff-payment-status-label ${isChecked ? 'active' : ''}`}
-                                                style={
-                                                    isChecked
-                                                        ? {
-                                                              borderColor: item.color,
-                                                              background: item.bgColor,
-                                                              color: item.color,
-                                                              boxShadow: `0 0 0 2px ${item.color}30`,
-                                                              fontWeight: 700,
-                                                          }
-                                                        : undefined
-                                                }
+                                                className="staff-selected-status-pill"
+                                                style={{
+                                                    backgroundColor: selectedDateConfig.bgColor,
+                                                    color: selectedDateConfig.darkColor,
+                                                    borderColor: `${selectedDateConfig.color}40`,
+                                                }}
                                             >
-                                                <i
-                                                    className={`bi ${item.icon} me-1`}
-                                                    style={{ color: item.color }}
-                                                />
-                                                {item.label}
+                                                {selectedDateConfig.key === 'HALF_DAY'
+                                                    ? 'Half Day'
+                                                    : selectedDateConfig.label}
                                             </span>
-                                        </label>
-                                    );
-                                })}
-                            </div>
-                        </div>
+                                        )}
+                                    </div>
 
-                        {/* Attendance Note / Remarks */}
-                        <div style={{ marginTop: '0.85rem' }}>
-                            <label style={{ fontSize: '0.82rem', fontWeight: 600, color: '#475569', marginBottom: '0.35rem', display: 'block' }}>
-                                <i className="bi bi-chat-left-text me-1" />
-                                Attendance Note / Remarks (Optional)
-                            </label>
-                            <input
-                                type="text"
-                                value={attendanceNote}
-                                onChange={(e) => setAttendanceNote(e.target.value)}
-                                placeholder="e.g. Approved sick leave, worked extra hours, etc."
-                                style={{
-                                    width: '100%',
-                                    padding: '0.5rem 0.75rem',
-                                    borderRadius: '8px',
-                                    border: '1px solid #cbd5e1',
-                                    fontSize: '0.88rem',
-                                    boxSizing: 'border-box',
-                                }}
-                            />
-                        </div>
+                                    <div className="staff-payment-attendance-status">
+                                        {ATTENDANCE_STATUS_LIST.map((item) => {
+                                            const isChecked = selectedStatus === item.radioValue;
+                                            const displayLabel = item.key === 'HALF_DAY' ? 'Half Day' : item.label;
+                                            return (
+                                                <label key={item.key} className="staff-payment-status-item">
+                                                    <input
+                                                        type="radio"
+                                                        name="modal-attendance"
+                                                        value={item.radioValue}
+                                                        checked={isChecked}
+                                                        onChange={(e) => setSelectedStatus(e.target.value)}
+                                                        className="staff-payment-radio-button"
+                                                    />
+                                                    <span
+                                                        className={`staff-payment-status-label ${isChecked ? 'active' : ''}`}
+                                                        style={
+                                                            isChecked
+                                                                ? {
+                                                                      borderColor: item.color,
+                                                                      background: item.bgColor,
+                                                                      color: item.darkColor,
+                                                                      boxShadow: `0 0 0 2px ${item.color}25`,
+                                                                      fontWeight: 700,
+                                                                  }
+                                                                : undefined
+                                                        }
+                                                    >
+                                                        <i
+                                                            className={`bi ${item.icon}`}
+                                                            style={{ color: item.color }}
+                                                        />
+                                                        {displayLabel}
+                                                    </span>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
 
-                        {/* Actions inside Modal */}
-                        <div className="staff-payment-bottom-controls">
-                            <div className="staff-payment-date-input-wrapper">
-                                <i className="bi bi-calendar-date"></i>
-                                <input
-                                    type="date"
-                                    className="staff-payment-date-picker"
-                                    value={
-                                        selectedDate
-                                            ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
-                                            : ''
-                                    }
-                                    onChange={(e) => {
-                                        if (e.target.value) {
-                                            const [y, m, d] = e.target.value.split('-').map(Number);
-                                            setSelectedDate(new Date(y, m - 1, d, 12, 0, 0));
-                                            setCurrentMonth(m - 1);
-                                            setCurrentYear(y);
-                                        }
-                                    }}
-                                />
-                            </div>
+                                <div className="staff-modal-note-group">
+                                    <label className="staff-modal-note-label" htmlFor="staff-attendance-modal-note">
+                                        <i className="bi bi-chat-left-text me-1" />
+                                        Attendance Note / Remarks (Optional)
+                                    </label>
+                                    <input
+                                        id="staff-attendance-modal-note"
+                                        type="text"
+                                        value={attendanceNote}
+                                        onChange={(e) => setAttendanceNote(e.target.value)}
+                                        placeholder="e.g. Approved sick leave, worked extra hours, etc."
+                                        className="staff-inline-note-input"
+                                    />
+                                </div>
 
-                            <div style={{ display: 'flex', gap: '0.6rem', flex: 1, justifyContent: 'flex-end' }}>
-                                <button
-                                    type="button"
-                                    className="staff-payment-cancel-button"
-                                    onClick={() => setIsAttendanceOpen(false)}
-                                    style={{
-                                        padding: '0.45rem 1rem',
-                                        borderRadius: '8px',
-                                        border: '1px solid #cbd5e1',
-                                        background: '#f8fafc',
-                                        color: '#475569',
-                                        fontWeight: 600,
-                                        cursor: 'pointer',
-                                    }}
-                                >
-                                    Close
-                                </button>
-                                <button
-                                    type="button"
-                                    disabled={isSavingAttendance || !selectedDate}
-                                    onClick={() => void handleSaveAttendance()}
-                                    style={{
-                                        padding: '0.45rem 1.2rem',
-                                        borderRadius: '8px',
-                                        border: 'none',
-                                        background: '#2563eb',
-                                        color: '#ffffff',
-                                        fontWeight: 600,
-                                        cursor: 'pointer',
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '0.4rem',
-                                    }}
-                                >
-                                    {isSavingAttendance ? (
-                                        <>
-                                            <i className="bi bi-arrow-clockwise spinning" /> Saving...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <i className="bi bi-check2-circle" /> Save Attendance
-                                        </>
-                                    )}
-                                </button>
-                            </div>
-                        </div>
+                                <div className="staff-payment-bottom-controls">
+                                    <div className="staff-payment-date-input-wrapper">
+                                        <i className="bi bi-calendar-date" />
+                                        <input
+                                            type="date"
+                                            className="staff-payment-date-picker"
+                                            value={
+                                                selectedDate
+                                                    ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
+                                                    : ''
+                                            }
+                                            onChange={(e) => {
+                                                if (e.target.value) {
+                                                    const [y, m, d] = e.target.value.split('-').map(Number);
+                                                    setSelectedDate(new Date(y, m - 1, d, 12, 0, 0));
+                                                    setCurrentMonth(m - 1);
+                                                    setCurrentYear(y);
+                                                }
+                                            }}
+                                        />
+                                    </div>
+
+                                    <div className="staff-modal-footer-actions">
+                                        <button
+                                            type="button"
+                                            className="staff-modal-cancel-btn"
+                                            onClick={() => setIsAttendanceModalOpen(false)}
+                                            disabled={isSavingAttendance}
+                                        >
+                                            Close
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={isSavingAttendance || !selectedDate}
+                                            onClick={() => void handleSaveAttendance()}
+                                            className="staff-inline-save-btn"
+                                        >
+                                            {isSavingAttendance ? (
+                                                <>
+                                                    <i className="bi bi-arrow-clockwise spinning" /> Saving...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <i className="bi bi-check2-circle" /> Save Attendance
+                                                </>
+                                            )}
+                                        </button>
+                                    </div>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             )}
@@ -1005,7 +1046,7 @@ export const StaffPayment: React.FC = () => {
             <AddPayments
                 isOpen={isAddPaymentOpen}
                 staffId={staffId}
-                onClose={handleCloseAddPayment}
+                onClose={() => setIsAddPaymentOpen(false)}
                 onSave={handleSavePayment}
             />
         </div>

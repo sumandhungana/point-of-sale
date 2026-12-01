@@ -139,24 +139,34 @@ export async function fetchStaffById(id: number): Promise<GetStaffResponse | nul
       }
   );
 
-  if (res.error) {
-    // Fallback to fetchStaff list search if single endpoint is restricted
+  if (res.error || (res.response && res.response.code !== 0) || !res?.response?.data) {
+    // Fallback to fresh fetchStaff list search if single endpoint is restricted
     try {
-      const list = await fetchStaff();
+      const list = await fetchStaff(true);
       return list.find((s) => s.id === id) || null;
     } catch {
       return null;
     }
   }
 
-  return res?.response?.data || null;
+  return res.response.data;
 }
 
-// Update staff details including notes/remarks
-export async function updateStaff(id: number, staffData: any): Promise<any> {
+export interface UpdateStaffPayload {
+  id?: number;
+  name: string;
+  phone: string;
+  address?: string;
+  email?: string;
+  remarks?: string;
+  profileImageUrl?: string;
+}
+
+// Update staff details
+export async function updateStaff(id: number, staffData: UpdateStaffPayload): Promise<{ message: string } | undefined> {
   const res = await apiService.put<RestResponse<{ message: string }>>(
       `api/v1/staff/${id}`,
-      { ...staffData, id },
+      { ...staffData, id: Number(id) },
       {
         headers: {
           ...getAuthHeaders(),
@@ -164,7 +174,69 @@ export async function updateStaff(id: number, staffData: any): Promise<any> {
       }
   );
 
-  if (res.error) throw new Error('Failed to update staff notes/details');
+  if (res.failure || res.error) {
+    throw new Error(res.error || 'Failed to update staff details');
+  }
+  if (res.response && res.response.code !== 0) {
+    throw new Error(res.response.message || 'Server returned an error updating staff');
+  }
+
+  invalidateStaffCache();
+  return res?.response?.data;
+}
+
+// Update staff salary configuration
+export async function updateStaffSalary(salaryData: {
+  id: number;
+  staffId?: number;
+  month?: number;
+  year?: number;
+  selectedDate?: string;
+  isSlideOn?: boolean;
+  calculationDate?: string;
+  salaryType: string;
+  amount: number;
+  permission?: string;
+}): Promise<{ message: string } | undefined> {
+  const res = await apiService.put<RestResponse<{ message: string }>>(
+      'api/v1/staff-salary/staff-salary',
+      salaryData,
+      {
+        headers: {
+          ...getAuthHeaders(),
+        },
+      }
+  );
+
+  if (res.failure || res.error) {
+    throw new Error(res.error || 'Failed to update staff salary');
+  }
+  if (res.response && res.response.code !== 0) {
+    throw new Error(res.response.message || 'Server returned an error updating staff salary');
+  }
+
+  invalidateStaffCache();
+  return res?.response?.data;
+}
+
+// Delete staff member
+export async function deleteStaff(id: number): Promise<{ message: string } | undefined> {
+  const res = await apiService.delete<RestResponse<{ message: string }>>(
+      `api/v1/staff/${id}`,
+      {
+        headers: {
+          ...getAuthHeaders(),
+        },
+      }
+  );
+
+  if (res.failure || res.error) {
+    throw new Error(res.error || 'Failed to delete staff');
+  }
+  if (res.response && res.response.code !== 0) {
+    throw new Error(res.response.message || 'Server returned an error deleting staff');
+  }
+
   invalidateStaffCache();
   return res?.response?.data;
 }

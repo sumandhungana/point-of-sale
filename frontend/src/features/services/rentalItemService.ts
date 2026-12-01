@@ -80,17 +80,38 @@ export const addRental = async (data: AddRentalRequest, isEditMode: boolean = fa
     );
   }
 
-  if (res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+  if (res.failure || res.error) {
     throw new Error(res.error || "Failed to save rental item");
   }
-  if (res.error) {
-    throw new Error(res.error || "Failed to save rental item");
+  if (res?.response && res.response.code !== 0) {
+    throw new Error(res.response.message || "Failed to save rental item");
   }
 
   // Invalidate cache after create/update
   invalidateRentalCache();
 
   return res?.response?.data ?? ({} as AddRentalResponse);
+};
+
+export const deleteRental = async (id: number): Promise<{ message?: string } | undefined> => {
+  const res = await apiService.delete<RestResponse<{ message?: string }>>(
+      `api/v1/rental/${id}`,
+      {
+        headers: {
+          ...getAuthHeaders(),
+        },
+      }
+  );
+
+  if (res.failure || res.error) {
+    throw new Error(res.error || "Failed to delete rental item");
+  }
+  if (res?.response && res.response.code !== 0) {
+    throw new Error(res.response.message || "Failed to delete rental item");
+  }
+
+  invalidateRentalCache();
+  return res?.response?.data;
 };
 
 export const fetchRental = async (forceRefresh: boolean = false): Promise<RentalItemDto[]> => {

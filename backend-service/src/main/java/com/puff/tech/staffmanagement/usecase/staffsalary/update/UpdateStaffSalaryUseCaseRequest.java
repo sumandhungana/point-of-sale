@@ -1,6 +1,6 @@
 package com.puff.tech.staffmanagement.usecase.staffsalary.update;
 
-import com.puff.tech.core.usecases.UseCases;
+import com.puff.tech.core.usecases.UCRequest;
 import io.micronaut.serde.annotation.Serdeable;
 
 import java.math.BigDecimal;
@@ -18,5 +18,5 @@ public record UpdateStaffSalaryUseCaseRequest(
         String salaryType,
         BigDecimal amount,
         String permission
-) implements UseCases.UseCaseRequest {
+) implements UCRequest {
 }

@@ -26,6 +26,7 @@ import { Sales } from './features/inventoryManagement/pages/Sales';
 import { AddSalesBill } from './features/inventoryManagement/pages/AddSalesBill';
 import { StaffManagement } from './pages/StaffManagement';
 import { AddStaff } from './pages/AddStaff';
+import { StaffProfile } from './pages/StaffProfile';
 import { StaffPayment } from './features/staffpayment/StaffPayment';
 import { AddPayments } from './features/staffpayment/AddPayments';
 import { AddKhataBook } from './features/onboarding/pages/AddKhataBook';
@@ -71,12 +72,14 @@ import 'bootstrap-icons/font/bootstrap-icons.css';
 import { Bills } from './pages/Bills';
 import BusinessSetting from './pages/BusinessSetting';
 import DashboardSetting from './pages/DashboardSetting';
+import OrganizationSubscriptionSetting from './pages/OrganizationSubscriptionSetting';
 import {RoleManagement} from "@/features/roleAndPermissions/pages/RoleManagement";
 import SupplierProfile from "@/pages/SupplierProfile";
 import {AddOrganization} from "@/features/onboarding/components/AddOrganization";
 import UserManagement from "@/features/user/pages/UserManagement";
 import { Products } from "@/features/inventoryManagement/pages/Products";
 import { LoanManagement } from "@/features/loan/pages/LoanManagement";
+import { LoanStatement } from "@/features/loan/pages/LoanStatement";
 import { ProtectedRoute } from './core/rbac/ProtectedRoute';
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -554,6 +557,16 @@ const App: React.FC = () => {
             }
           />
           <Route
+            path="/staff/profile/:id"
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredModules={['staffManagement', 'staffAttendance']}>
+                  <StaffProfile />
+                </ProtectedRoute>
+              </PrivateRoute>
+            }
+          />
+          <Route
             path="/add-khatabook"
             element={
               <PrivateRoute>
@@ -835,6 +848,16 @@ const App: React.FC = () => {
             }
           />
           <Route
+            path="/settings/organization-subscription"
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredRoleOrder={1}>
+                  <OrganizationSubscriptionSetting />
+                </ProtectedRoute>
+              </PrivateRoute>
+            }
+          />
+          <Route
             path="/settings/dashboard"
             element={
               <PrivateRoute>
@@ -900,6 +923,16 @@ const App: React.FC = () => {
               <PrivateRoute>
                 <ProtectedRoute requiredModule="loan">
                   <LoanManagement />
+                </ProtectedRoute>
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/others/loan/:id"
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredModule="loan">
+                  <LoanStatement />
                 </ProtectedRoute>
               </PrivateRoute>
             }

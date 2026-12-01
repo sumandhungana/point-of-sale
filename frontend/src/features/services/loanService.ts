@@ -88,6 +88,16 @@ export interface CreateLoanPayload {
     remarks?: string;
 }
 
+export interface UpdateLoanPayload {
+    lenderName: string;
+    lenderType: LenderType;
+    phoneNumber?: string;
+    accountNumber?: string;
+    purpose?: string;
+    remarks?: string;
+    status?: LoanStatus;
+}
+
 export interface RecordPaymentPayload {
     loanId: string;
     type: TransactionType;
@@ -626,6 +636,55 @@ export const recordLoanTransaction = async (payload: RecordPaymentPayload): Prom
     return { loan, transaction };
 };
 
+export const updateLoan = async (loanId: string, payload: UpdateLoanPayload): Promise<Loan> => {
+    try {
+        const res = await apiService.put<RestResponse<any>>(`api/v1/loans/${loanId}`, payload, {
+            headers: getAuthHeaders(),
+        });
+        if (res && res.response?.code && res.response.code !== 0) {
+            throw new Error(res.response.message || 'Failed to update loan');
+        }
+        if (res && res.response?.data && res.response.data.loan) {
+            const l = res.response.data.loan;
+            const mapped: Loan = {
+                ...l,
+                id: String(l.id),
+                schedule: (l.schedule || []).map((s: any) => ({
+                    ...s,
+                    id: String(s.id),
+                })),
+            };
+            const loans = getStoredLoans().map((item) => (item.id === mapped.id ? mapped : item));
+            saveStoredLoans(loans);
+            invalidateLoansCache();
+            return mapped;
+        }
+    } catch (e) {
+        console.warn('Backend updateLoan failed, falling back to local storage:', e);
+    }
+
+    const loans = getStoredLoans();
+    const index = loans.findIndex((l) => l.id === loanId);
+    if (index === -1) {
+        throw new Error('Loan not found');
+    }
+    const updatedLoan: Loan = {
+        ...loans[index],
+        lenderName: payload.lenderName,
+        lenderType: payload.lenderType,
+        phoneNumber: payload.phoneNumber,
+        accountNumber: payload.accountNumber,
+        purpose: payload.purpose,
+        remarks: payload.remarks,
+        status: payload.status || loans[index].status,
+        updatedAt: new Date().toISOString(),
+    };
+    loans[index] = updatedLoan;
+    saveStoredLoans(loans);
+    invalidateLoansCache();
+    return updatedLoan;
+};
+
 export const deleteLoanRecord = async (loanId: string): Promise<boolean> => {
     try {
         await apiService.delete<RestResponse<any>>(`api/v1/loans/${loanId}`, {
@@ -643,6 +702,24 @@ export const deleteLoanRecord = async (loanId: string): Promise<boolean> => {
     invalidateLoansCache();
 
     return true;
+};
+
+export const fetchLoanTransactionsByLoanId = async (loanId: string): Promise<LoanTransaction[]> => {
+    try {
+        const res = await apiService.get<RestResponse<any[]>>(`api/v1/loans/${loanId}/transactions`, {
+            headers: getAuthHeaders(),
+        });
+        if (res && res.response?.data && Array.isArray(res.response.data)) {
+            return res.response.data.map((t: any) => ({
+                ...t,
+                id: String(t.id),
+                loanId: String(t.loanId || loanId),
+            }));
+        }
+    } catch (e) {
+        console.warn('Backend fetchLoanTransactionsByLoanId failed, falling back to local cache:', e);
+    }
+    return getStoredTransactions().filter((t) => String(t.loanId) === String(loanId));
 };
 
 export const fetchLoanMetrics = async () => {

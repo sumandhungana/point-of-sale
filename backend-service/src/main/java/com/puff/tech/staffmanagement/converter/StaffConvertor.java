@@ -72,12 +72,22 @@ public class StaffConvertor {
     }
 
     public static OrganizationStaffEntity toEntityUpdate(UpdateStaffUseCaseRequest request, OrganizationStaffEntity staffEntity){
-        staffEntity.setName(request.name());
-        staffEntity.setPhone(request.phone());
-        staffEntity.setAddress(request.address());
-        staffEntity.setEmail(request.email());
-        staffEntity.setRemarks(request.remarks() != null ? request.remarks() : "");
-        if (request.profileImageUrl() != null && !request.profileImageUrl().trim().isEmpty()) {
+        if (request.name() != null) {
+            staffEntity.setName(request.name());
+        }
+        if (request.phone() != null) {
+            staffEntity.setPhone(request.phone());
+        }
+        if (request.address() != null) {
+            staffEntity.setAddress(request.address());
+        }
+        if (request.email() != null) {
+            staffEntity.setEmail(request.email());
+        }
+        if (request.remarks() != null) {
+            staffEntity.setRemarks(request.remarks());
+        }
+        if (request.profileImageUrl() != null) {
             staffEntity.setProfileImageUrl(request.profileImageUrl());
         }
         return staffEntity;

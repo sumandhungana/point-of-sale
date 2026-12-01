@@ -17,6 +17,7 @@ import com.puff.tech.staffmanagement.usecase.staffsalary.getone.GetOneStaffSalar
 import com.puff.tech.staffmanagement.usecase.staffsalary.update.UpdateStaffSalaryUseCase;
 import com.puff.tech.staffmanagement.usecase.staffsalary.update.UpdateStaffSalaryUseCaseRequest;
 import com.puff.tech.staffmanagement.usecase.staffsalary.update.UpdateStaffSalaryUseCaseResponse;
+import com.puff.tech.usermanagement.enums.Permission;
 import io.micronaut.http.annotation.*;
 import jakarta.inject.Inject;
 import reactor.core.publisher.Flux;
@@ -78,6 +79,7 @@ public class StaffSalaryController {
                 .onErrorResume(err->Mono.just(RestResponse.error("Unexpected happened" +err.getLocalizedMessage())));
     }
 
+    @Secured(permissions = {Permission.STAFF_UPDATE})
     @Put("/staff-salary")
     public Mono<RestResponse<UpdateStaffSalaryUseCaseResponse>> update(@Body UpdateStaffSalaryUseCaseRequest request){
         return updateStaffSalaryUseCase.execute(request)

@@ -139,6 +139,14 @@ export const StaffManagement = () => {
     loadData();
   }, []);
 
+  useEffect(() => {
+    const handleStaffUpdated = () => {
+      void loadData();
+    };
+    window.addEventListener('staffUpdated', handleStaffUpdated);
+    return () => window.removeEventListener('staffUpdated', handleStaffUpdated);
+  }, []);
+
   const getTodayStatusForStaff = (staffId: number): AttendanceStatusType | '' => {
     const todayStr = new Date().toDateString();
     // 1. Check in attendanceRecords fetched from backend

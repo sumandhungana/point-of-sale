@@ -66,18 +66,36 @@ public class CustomerConvertor {
 
     public static OrganizationCustomerEntity updateRequestToEntity(OrganizationCustomerEntity customerEntity, UpdateCustomerUseCaseRequest request) {
 
-
-       customerEntity.setName(request.name());
-       customerEntity.setPhone(request.phone());
-       customerEntity.setEmail(request.email());
-       customerEntity.setAddress(request.address());
-       customerEntity.setCompany(request.company());
-       customerEntity.setPan(request.pan());
-       customerEntity.setContactPerson(request.contactPerson());
-       customerEntity.setBankAccount(request.bankAccount());
-       customerEntity.setCashBalance(request.cashBalance());
-       customerEntity.setProfileImage(request.profileImage());
-
+        if (request.name() != null) {
+            customerEntity.setName(request.name());
+        }
+        if (request.phone() != null) {
+            customerEntity.setPhone(request.phone());
+        }
+        if (request.email() != null) {
+            customerEntity.setEmail(request.email());
+        }
+        if (request.address() != null) {
+            customerEntity.setAddress(request.address());
+        }
+        if (request.company() != null) {
+            customerEntity.setCompany(request.company());
+        }
+        if (request.pan() != null) {
+            customerEntity.setPan(request.pan());
+        }
+        if (request.contactPerson() != null) {
+            customerEntity.setContactPerson(request.contactPerson());
+        }
+        if (request.bankAccount() != null) {
+            customerEntity.setBankAccount(request.bankAccount());
+        }
+        if (request.cashBalance() != null) {
+            customerEntity.setCashBalance(request.cashBalance());
+        }
+        if (request.profileImage() != null) {
+            customerEntity.setProfileImage(request.profileImage());
+        }
 
         return customerEntity;
 

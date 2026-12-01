@@ -76,6 +76,53 @@ export const hasStoredModule = (moduleName: string): boolean => {
     return modules.map((m) => m.trim().toLowerCase()).includes(moduleName.trim().toLowerCase());
 };
 
+export const getUserRoleOrder = (user?: any): number => {
+    // 1. Direct roleOrder property on user
+    if (user?.roleOrder !== undefined && user?.roleOrder !== null) {
+        const num = Number(user.roleOrder);
+        if (!isNaN(num) && num > 0) return num;
+    }
+    if (user?.role_order !== undefined && user?.role_order !== null) {
+        const num = Number(user.role_order);
+        if (!isNaN(num) && num > 0) return num;
+    }
+
+    // 2. Check localStorage stored userData or roleOrder
+    try {
+        const stored = localStorage.getItem('userData');
+        if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed?.roleOrder !== undefined && parsed?.roleOrder !== null) {
+                const num = Number(parsed.roleOrder);
+                if (!isNaN(num) && num > 0) return num;
+            }
+            if (parsed?.role_order !== undefined && parsed?.role_order !== null) {
+                const num = Number(parsed.role_order);
+                if (!isNaN(num) && num > 0) return num;
+            }
+        }
+        const explicitOrder = localStorage.getItem('roleOrder') || localStorage.getItem('role_order');
+        if (explicitOrder) {
+            const num = Number(explicitOrder);
+            if (!isNaN(num) && num > 0) return num;
+        }
+    } catch {
+        // ignore
+    }
+
+    // 3. Fallback to role name string: role order 1 = Super Admin
+    const roleStr = String(user?.role || '').trim();
+    if (roleStr === '1') return 1;
+    const upper = roleStr.toUpperCase();
+    if (upper === 'SUPERADMIN' || upper === 'SUPER ADMIN' || upper === 'SUPER_ADMIN' || upper.includes('SUPER')) {
+        return 1;
+    }
+    if (upper === 'ADMIN' || roleStr === '2') {
+        return 2;
+    }
+    return 3;
+};
+
 export const usePermission = () => {
     const { user } = useAuth();
 
@@ -125,6 +172,9 @@ export const usePermission = () => {
     const userPermissions = extractPermissions();
 
 
+    const userRoleOrder = getUserRoleOrder(user);
+    const isSuperAdminRole = userRoleOrder === 1;
+
     const roleUpper = String(user?.role || '').toUpperCase();
     const isSuperAdmin = roleUpper === 'SUPERADMIN' || roleUpper === 'ADMIN';
 
@@ -166,6 +216,8 @@ export const usePermission = () => {
         hasAnyPermission,
         hasAllPermissions,
         isSuperAdmin,
+        isSuperAdminRole,
+        userRoleOrder,
         userModules,
         userPermissions: Array.from(userPermissions),
     };

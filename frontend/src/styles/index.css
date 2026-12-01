@@ -54,6 +54,13 @@ img, svg, video {
    - Desktop (>= 1025px): Match the exact 300px sidebar width
    - Tablet & Mobile (<= 1024px): 0 to allow off-canvas drawer
    ========================================================================== */
+@media (max-width: 1100px) and (min-width: 769px) {
+  div[style*="paddingLeft"],
+  div[style*="padding-left"] {
+    padding-left: 260px !important;
+  }
+}
+
 @media (max-width: 768px) {
   div[style*="paddingLeft"],
   div[style*="padding-left"] {

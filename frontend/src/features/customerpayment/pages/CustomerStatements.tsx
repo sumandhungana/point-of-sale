@@ -154,55 +154,59 @@ export const CustomerStatements = () => {
 
     const activeId = numericUrlId || customerData.id || customerData.customerId || 0;
 
+    const loadCustomer = useCallback(async () => {
+        if (!isValidUrlId || !id) return;
+        try {
+            const data: any = await fetchSingleCustomerData(id);
+            if (data) {
+                const actualId = data.id ?? data.customerId ?? numericUrlId;
+                setCustomerData({
+                    id: Number(actualId),
+                    name: data.name || '',
+                    phone: data.phone || null,
+                    email: data.email || null,
+                    address: data.address || null,
+                    company: data.company || null,
+                    pan: data.pan || null,
+                    contactPerson: data.contactPerson || null,
+                    isSupplier: Boolean(data.isSupplier),
+                    createdAt: data.createdAt || '',
+                    updatedAt: data.updatedAt || '',
+                    bankAccount: data.bankAccount || null,
+                    cashBalance: data.cashBalance || 0,
+                    profileImage: data.profileImage || null,
+                    customerSmsSetting: Boolean(data.customerSmsSetting),
+                    smsLanguage: Boolean(data.smsLanguage),
+                    transactionHistoryCheck: Boolean(data.transactionHistoryCheck),
+                    paymentHistory: data.paymentHistory || [],
+                    paymentDateReminder: data.paymentDateReminder || null
+                });
+            }
+        } catch (error) {
+            console.error('Error fetching customer data:', error);
+        } finally {
+            setCustomerLoading(false);
+        }
+    }, [id, isValidUrlId, numericUrlId]);
+
     useEffect(() => {
         if (location.state?.customer) {
             const stateCust = location.state.customer;
             const actualId = stateCust.id ?? stateCust.customerId ?? numericUrlId;
-            setCustomerData({
+            setCustomerData(prev => ({
+                ...prev,
                 ...stateCust,
                 id: Number(actualId)
-            });
-            setCustomerLoading(false);
-        } else if (isValidUrlId) {
-            const loadCustomer = async () => {
-                try {
-                    const data: any = await fetchSingleCustomerData(id!);
-                    if (data) {
-                        const actualId = data.id ?? data.customerId ?? numericUrlId;
-                        setCustomerData({
-                            id: Number(actualId),
-                            name: data.name || '',
-                            phone: data.phone || null,
-                            email: data.email || null,
-                            address: data.address || null,
-                            company: data.company || null,
-                            pan: data.pan || null,
-                            contactPerson: data.contactPerson || null,
-                            isSupplier: Boolean(data.isSupplier),
-                            createdAt: data.createdAt || '',
-                            updatedAt: data.updatedAt || '',
-                            bankAccount: data.bankAccount || null,
-                            cashBalance: data.cashBalance || 0,
-                            profileImage: data.profileImage || null,
-                            customerSmsSetting: Boolean(data.customerSmsSetting),
-                            smsLanguage: Boolean(data.smsLanguage),
-                            transactionHistoryCheck: Boolean(data.transactionHistoryCheck),
-                            paymentHistory: [],
-                            paymentDateReminder: data.paymentDateReminder || null
-                        });
-                    }
-                } catch (error) {
-                    console.error('Error fetching customer data:', error);
-                    toast.error('Failed to load customer details');
-                } finally {
-                    setCustomerLoading(false);
-                }
-            };
-            loadCustomer();
-        } else {
+            }));
             setCustomerLoading(false);
         }
-    }, [location.state, id, isValidUrlId, numericUrlId]);
+
+        if (isValidUrlId && id) {
+            loadCustomer();
+        } else if (!location.state?.customer) {
+            setCustomerLoading(false);
+        }
+    }, [location.state, id, isValidUrlId, numericUrlId, loadCustomer]);
 
     // Fetch deposits total
     const fetchDepositTotal = useCallback(async () => {
@@ -260,6 +264,29 @@ export const CustomerStatements = () => {
     };
 
     const totals = calculateTotals(paymentHistory);
+
+    // Listen for customerUpdated custom event to refresh customer profile and payments automatically
+    useEffect(() => {
+        const handleCustomerUpdated = (e: any) => {
+            const updatedId = e.detail?.customerId;
+            if (updatedId && (Number(updatedId) === Number(id) || Number(updatedId) === Number(activeId))) {
+                if (e.detail?.customer) {
+                    const c = e.detail.customer;
+                    setCustomerData(prev => ({
+                        ...prev,
+                        ...c,
+                        id: Number(c.id ?? c.customerId ?? prev.id)
+                    }));
+                }
+                loadCustomer();
+                fetchPayments();
+                fetchDepositTotal();
+            }
+        };
+
+        window.addEventListener('customerUpdated', handleCustomerUpdated);
+        return () => window.removeEventListener('customerUpdated', handleCustomerUpdated);
+    }, [id, activeId, loadCustomer, fetchPayments, fetchDepositTotal]);
 
     const handleCall = () => {
         if (!customerData.phone) {

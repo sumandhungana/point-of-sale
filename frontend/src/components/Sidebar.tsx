@@ -14,6 +14,7 @@ interface NavItem {
 	module?: string;
 	modules?: string[];
 	permission?: string;
+	roleOrder?: number;
 	children?: NavItem[];
 }
 
@@ -78,6 +79,7 @@ const navItems: NavItem[] = [
 		children: [
 			// { title: 'API', path: '/settings/api', icon: '💬' },
 			{ title: 'Organization', path: '/organization', icon: '🌐', module: 'organization'},
+			// { title: 'Organization Subscription', path: '/settings/organization-subscription', icon: '💳', roleOrder: 1 },
 			{ title: 'User', path:'/user-management', icon: '👤', module: 'user'},
 			// { title: 'Backup', path: '/settings/backup', icon: '💾' },
 			// { title: 'Recycle Bin', path: '/settings/recycle-bin', icon: '🗑️' },
@@ -93,7 +95,7 @@ const navItems: NavItem[] = [
 export const Sidebar = () => {
 	const location = useLocation();
 	const navigate = useNavigate();
-	const { hasModule, hasPermission } = usePermission();
+	const { hasModule, hasPermission, userRoleOrder } = usePermission();
 	const { settings } = useAppSettings();
 
 	const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -296,6 +298,9 @@ export const Sidebar = () => {
 	const filterAuthorizedNavItems = (items: NavItem[]): NavItem[] => {
 		return items
 			.filter((item) => {
+				if (item.roleOrder !== undefined && userRoleOrder !== item.roleOrder) {
+					return false;
+				}
 				if (item.modules && !item.modules.some((m) => hasModule(m))) {
 					return false;
 				}
