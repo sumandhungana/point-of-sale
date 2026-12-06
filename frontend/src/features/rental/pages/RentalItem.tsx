@@ -5,6 +5,7 @@ import { fetchRental, RentalItemDto } from '@/features/services/rentalItemServic
 import {
   getRentalSummary,
   getGlobalRentalSummary,
+  getRentalDirection,
   syncAllRentalPayments,
   RentalPaymentTransaction,
 } from '@/features/services/rentalPaymentService';
@@ -74,19 +75,17 @@ export const RentalItem: React.FC = () => {
     return () => window.removeEventListener('rentalUpdated', handleRentalUpdated);
   }, []);
 
-  const handleRefresh = () => {
-    void loadRentalItems(true);
-  };
-
-  const { dueCount, paidCount } = useMemo(() => {
+  const { dueCount, advanceCount, paidCount } = useMemo(() => {
     let dueC = 0;
+    let advanceC = 0;
     let paidC = 0;
     rentalItems.forEach((item) => {
       const summary = getRentalSummary(item.id, item.rentalAmount || 0, paymentsMap[item.id]);
       if (summary.remainingBalance > 0) dueC++;
       else paidC++;
+      if (summary.netPaid > 0) advanceC++;
     });
-    return { dueCount: dueC, paidCount: paidC };
+    return { dueCount: dueC, advanceCount: advanceC, paidCount: paidC };
   }, [rentalItems, paymentsMap]);
 
   const handleReminder = () => {
@@ -121,6 +120,7 @@ export const RentalItem: React.FC = () => {
         if (!filterBy) return true;
         const itemSummary = getRentalSummary(item.id, item.rentalAmount || 0, paymentsMap[item.id]);
         if (filterBy === 'due') return itemSummary.remainingBalance > 0;
+        if (filterBy === 'advance') return itemSummary.netPaid > 0;
         if (filterBy === 'paid') return itemSummary.remainingBalance <= 0;
 
         const periodLower = (item?.rentalPeriod ?? '').toLowerCase();
@@ -179,11 +179,11 @@ export const RentalItem: React.FC = () => {
             <div
               className={`rental-summary-box due ${filterBy === 'due' ? 'active-filter' : ''}`}
               onClick={() => setFilterBy((prev) => (prev === 'due' ? '' : 'due'))}
-              title="Click to filter items with remaining due"
+              title="Click to filter items with due amount"
               style={{ cursor: 'pointer' }}
             >
               <div className="rental-summary-title-row">
-                <span className="rental-summary-title">Remaining Due</span>
+                <span className="rental-summary-title">Total Due Amount</span>
                 {filterBy === 'due' && <span className="rental-summary-active-pill">Filtered</span>}
               </div>
               <span className="rental-summary-value">{formatCurrency(totalRemainingDue)}</span>
@@ -191,17 +191,17 @@ export const RentalItem: React.FC = () => {
             </div>
 
             <div
-              className={`rental-summary-box paid ${filterBy === 'paid' ? 'active-filter' : ''}`}
-              onClick={() => setFilterBy((prev) => (prev === 'paid' ? '' : 'paid'))}
-              title="Click to filter fully paid items"
+              className={`rental-summary-box paid ${filterBy === 'advance' ? 'active-filter' : ''}`}
+              onClick={() => setFilterBy((prev) => (prev === 'advance' ? '' : 'advance'))}
+              title="Click to filter items with advance amount"
               style={{ cursor: 'pointer' }}
             >
               <div className="rental-summary-title-row">
-                <span className="rental-summary-title">Total Paid</span>
-                {filterBy === 'paid' && <span className="rental-summary-active-pill">Filtered</span>}
+                <span className="rental-summary-title">Total Advance Amount</span>
+                {filterBy === 'advance' && <span className="rental-summary-active-pill">Filtered</span>}
               </div>
               <span className="rental-summary-value">{formatCurrency(totalPaidAmount)}</span>
-              <span className="rental-summary-count-sub">{paidCount} item(s) paid</span>
+              <span className="rental-summary-count-sub">{advanceCount} item(s) with advance</span>
             </div>
 
             <div
@@ -214,7 +214,7 @@ export const RentalItem: React.FC = () => {
               style={{ cursor: 'pointer' }}
             >
               <div className="rental-summary-title-row">
-                <span className="rental-summary-title">Total Rental</span>
+                <span className="rental-summary-title">Total Rental Amount</span>
               </div>
               <span className="rental-summary-value">{formatCurrency(totalRentalAmount)}</span>
               <span className="rental-summary-count-sub">{rentalItems.length} total item(s)</span>
@@ -286,6 +286,7 @@ export const RentalItem: React.FC = () => {
                 <select value={filterBy} onChange={(e) => setFilterBy(e.target.value)}>
                   <option value="">Filter (All)</option>
                   <option value="due">Due ({dueCount})</option>
+                  <option value="advance">Advance ({advanceCount})</option>
                   <option value="paid">Paid ({paidCount})</option>
                   <option value="monthly">Monthly</option>
                   <option value="daily">Daily</option>
@@ -293,16 +294,6 @@ export const RentalItem: React.FC = () => {
                 </select>
               </div>
             </div>
-
-            <button
-              type="button"
-              className="rental-toolbar-btn rental-refresh-btn"
-              onClick={handleRefresh}
-              title="Refresh Rental Items"
-            >
-              <i className="bi bi-arrow-clockwise" />
-              Refresh
-            </button>
 
             <button
               type="button"
@@ -346,6 +337,8 @@ export const RentalItem: React.FC = () => {
               ? 'No rental items found matching your search'
               : filterBy === 'due'
               ? 'No rental items have pending due balance'
+              : filterBy === 'advance'
+              ? 'No rental items with advance payment found'
               : filterBy === 'paid'
               ? 'No fully paid rental items found'
               : 'No rental items found'}
@@ -358,6 +351,8 @@ export const RentalItem: React.FC = () => {
               paymentsMap[item.id]
             );
             const hasDue = itemSummary.remainingBalance > 0;
+            const advanceExcess = Math.max(0, itemSummary.netPaid - (Number(item?.rentalAmount) || 0));
+            const direction = getRentalDirection(item?.remarks, paymentsMap[item.id]);
 
             return (
               <div
@@ -377,20 +372,24 @@ export const RentalItem: React.FC = () => {
                       <i className="bi bi-box-seam" />
                     </div>
                     <div className="rental-management-item-details">
-                      <div className="rental-management-item-name">
-                        {item?.rentalItemName ?? 'Unnamed Item'}
+                      <div className="rental-item-title-row">
+                        <div className="rental-management-item-name">
+                          {item?.rentalItemName ?? 'Unnamed Item'}
+                        </div>
+                        <span className={`rental-direction-badge ${direction === 'IN' ? 'is-in' : 'is-out'}`}>
+                          {direction}
+                        </span>
                       </div>
                       <div className="rental-management-item-meta">
                         <i className="bi bi-telephone" />
                         <span>{item?.phoneNumber || 'No phone'}</span>
-                        {item?.address && (
-                          <>
-                            <span className="rental-meta-sep">•</span>
-                            <i className="bi bi-geo-alt" />
-                            <span className="rental-meta-truncate">{item.address}</span>
-                          </>
-                        )}
                       </div>
+                      {item?.address && (
+                        <div className="rental-management-item-meta">
+                          <i className="bi bi-geo-alt" />
+                          <span className="rental-meta-truncate">{item.address}</span>
+                        </div>
+                      )}
                       <div className="rental-management-item-meta">
                         <i className="bi bi-calendar-event" />
                         <span>
@@ -401,29 +400,41 @@ export const RentalItem: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Middle: Compact Financial Badge (Due Left / Paid) */}
-                  <div className="rental-management-middle-financials">
-                    {hasDue ? (
-                      <span className="rental-due-badge">
-                        <i className="bi bi-clock-history" />
-                        Due Left: {formatCurrency(itemSummary.remainingBalance)}
-                      </span>
-                    ) : (
-                      <span className="rental-paid-badge">
-                        <i className="bi bi-check-circle-fill" />
-                        Paid: {formatCurrency(itemSummary.netPaid)}
-                      </span>
-                    )}
-                  </div>
+                  {/* Right Column: Parallel stacked boxes matching Inventory & Staff List */}
+                  <div className="rental-item-right">
+                    <div className="rental-metrics-group">
+                      <div className="rental-metric-box rental-box">
+                        <span className="rental-metric-label">
+                          {item?.rentalPeriod ? `${item.rentalPeriod} Amount:` : 'Rental Amount:'}
+                        </span>
+                        <span className="rental-metric-value rental">
+                          {formatCurrency(item?.rentalAmount ?? 0)}
+                        </span>
+                      </div>
 
-                  {/* Right: Period Type + Rental Amount Small Box */}
-                  <div className="rental-management-amount-box">
-                    <span className="rental-management-period-type">
-                      {item?.rentalPeriod || 'Rental'}
-                    </span>
-                    <span className="rental-management-amount">
-                      {formatCurrency(item?.rentalAmount ?? 0)}
-                    </span>
+                      {hasDue ? (
+                        <div className="rental-metric-box due-box">
+                          <span className="rental-metric-label">Due Amount:</span>
+                          <span className="rental-metric-value due">
+                            {formatCurrency(itemSummary.remainingBalance)}
+                          </span>
+                        </div>
+                      ) : advanceExcess > 0 ? (
+                        <div className="rental-metric-box settled-box">
+                          <span className="rental-metric-label">Advance Amount:</span>
+                          <span className="rental-metric-value settled">
+                            {formatCurrency(advanceExcess)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="rental-metric-box settled-box">
+                          <span className="rental-metric-label">Due / Advance:</span>
+                          <span className="rental-metric-value settled">
+                            Settled ({formatCurrency(0)})
+                          </span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

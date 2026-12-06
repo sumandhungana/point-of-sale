@@ -675,67 +675,127 @@ export const DashboardSetting: React.FC = () => {
   // Check role order permission for configuration view
   const canConfigure = callerOrder === 1 || callerOrder === 2;
 
+  const totalPlacedWidgets = rows.reduce(
+    (sum, r) => sum + (Array.isArray(r.widgets) ? r.widgets.length : 0),
+    0
+  );
+
+  const enabledSectionsCount = [
+    setting.showSupplierChart,
+    setting.showCustomerChart,
+    setting.showInventoryChart,
+    setting.showSystemMonitor,
+  ].filter(Boolean).length;
+
   return (
     <div className="dashboard-setting-page">
       <Sidebar />
       <Navbar />
       <main className="dashboard-setting-container">
-        {/* Top Breadcrumb Bar matching screenshot "tools / dashboard manager" */}
-        <div className="designer-breadcrumb-bar">
-          <div className="breadcrumb-path">
-            <span>tools</span>
-            <span>/</span>
-            <span className="current">dashboard manager</span>
-          </div>
-          <div className="d-flex align-items-center gap-2">
-            <span className="badge bg-primary text-white">
-              <i className="bi bi-person-badge me-1" />
+        {/* Top 3 Clickable Gradient Summary Boxes */}
+        <div className="ds-summary-container">
+          <div
+            className="ds-summary-box widgets"
+            onClick={() => setPreviewMode((prev) => !prev)}
+            title="Toggle Live Layout Preview"
+          >
+            <div className="ds-summary-title-row">
+              <span className="ds-summary-title">Active Widgets</span>
+              {previewMode && <span className="ds-summary-active-pill">Preview</span>}
+            </div>
+            <span className="ds-summary-value">{totalPlacedWidgets} Placed</span>
+            <span className="ds-summary-count-sub">
+              {rows.length} {rows.length === 1 ? 'row' : 'rows'} • {AVAILABLE_WIDGETS.length} available
             </span>
-            {selectedRole && (
-              <span className="badge bg-light text-dark border">
-                Configuring: <strong className="text-primary">{selectedRole}</strong>
+          </div>
+
+          <div
+            className={`ds-summary-box ${setting.enabled ? 'role-enabled' : 'role-disabled'}`}
+            onClick={() =>
+              canConfigure && setSetting((prev) => ({ ...prev, enabled: !prev.enabled }))
+            }
+            title="Click to toggle dashboard visibility for selected role"
+          >
+            <div className="ds-summary-title-row">
+              <span className="ds-summary-title">Target Role</span>
+              <span className="ds-summary-active-pill">
+                {setting.enabled ? 'Enabled' : 'Disabled'}
               </span>
-            )}
+            </div>
+            <span className="ds-summary-value">{selectedRole || 'Loading...'}</span>
+            <span className="ds-summary-count-sub">Click to toggle visibility</span>
+          </div>
+
+          <div className="ds-summary-box sections">
+            <div className="ds-summary-title-row">
+              <span className="ds-summary-title">Visual Sections</span>
+            </div>
+            <span className="ds-summary-value">{enabledSectionsCount} / 4 Active</span>
+            <span className="ds-summary-count-sub">
+              Supplier • Customer • Inventory • Monitor
+            </span>
           </div>
         </div>
 
         {/* Notice if logged-in user is Order 3 (Less than Admin) */}
         {!canConfigure && (
-          <div className="alert alert-warning d-flex align-items-center gap-3 mb-4" role="alert">
-            <i className="bi bi-exclamation-triangle-fill fs-3" />
+          <div className="ds-warning-banner" role="alert">
+            <i className="bi bi-exclamation-triangle-fill" />
             <div>
-              <strong>Configuration Access Restricted:</strong>
-              <div style={{ fontSize: '0.9rem', color: '#856404' }}>
-                Your current role is <strong>{callerRole} (Order {callerOrder})</strong>.
-                Only <strong>Super Admin (Order 1)</strong> can configure Order 1 &amp; 2 roles, and <strong>Admin (Order 2)</strong> can configure Order 3 roles.
-              </div>
+              <strong>Configuration Access Restricted:</strong> Current role is{' '}
+              <strong>
+                {callerRole} (Order {callerOrder})
+              </strong>
+              . Only <strong>Super Admin (Order 1)</strong> and <strong>Admin (Order 2)</strong> can modify dashboard layouts.
             </div>
           </div>
         )}
 
-        {/* Control Toolbar */}
-        <div className="designer-control-panel">
-          <div className="control-panel-row">
-            {/* Role Selector according to Role Order */}
-            <div className="role-select-group">
-              <label htmlFor="roleSelect">
-                <i className="bi bi-shield-lock-fill text-primary" />
-                Configure Role:
-              </label>
+        {/* Unified Fluid Toolbar */}
+        <div className="ds-toolbar">
+          <button
+            type="button"
+            className="ds-toolbar-btn ds-all-btn"
+            onClick={() => setSearchFilter('')}
+          >
+            <i className="bi bi-grid-1x2-fill" />
+            <span>Widgets ({filteredWidgets.length})</span>
+          </button>
 
+          <div className="ds-toolbar-search">
+            <div className="ds-toolbar-search-input-wrap">
+              <i className="bi bi-search ds-search-icon" />
+              <input
+                type="text"
+                placeholder="Search available widgets by name or category..."
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+              />
+              {searchFilter && (
+                <button
+                  type="button"
+                  className="clear-btn"
+                  onClick={() => setSearchFilter('')}
+                  aria-label="Clear search"
+                >
+                  <i className="bi bi-x" />
+                </button>
+              )}
+            </div>
+
+            <div className="ds-toolbar-search-selects-wrap">
+              <i className="bi bi-shield-lock-fill ds-search-sort-icon" />
               {loading ? (
-                <span className="text-muted" style={{ fontSize: '0.85rem' }}>
-                  <i className="spinner-border spinner-border-sm me-1" /> Loading roles...
-                </span>
+                <span className="ds-role-loading">Loading...</span>
               ) : configurableRoles.length === 0 ? (
-                <span className="badge bg-secondary">No configurable roles for your role order</span>
+                <span className="ds-role-loading">No roles</span>
               ) : (
                 <select
                   id="roleSelect"
-                  className="role-select"
                   value={selectedRole}
                   onChange={(e) => handleRoleChange(e.target.value)}
                   disabled={!canConfigure}
+                  title="Select role to configure"
                 >
                   {configurableRoles.map((r) => (
                     <option key={r.name} value={r.name}>
@@ -744,47 +804,53 @@ export const DashboardSetting: React.FC = () => {
                   ))}
                 </select>
               )}
-
-              {/* Status Toggle for this role */}
-              <button
-                type="button"
-                className={`status-toggle-btn ${setting.enabled ? 'enabled' : 'disabled'}`}
-                onClick={() => setSetting((prev) => ({ ...prev, enabled: !prev.enabled }))}
-                title="Toggle whether dashboard is visible for this role"
-                disabled={!canConfigure}
-              >
-                <i className={`bi ${setting.enabled ? 'bi-check-circle-fill' : 'bi-slash-circle-fill'}`} />
-                {setting.enabled ? 'Dashboard Enabled' : 'Dashboard Disabled'}
-              </button>
-            </div>
-
-            {/* Actions */}
-            <div className="control-panel-actions">
-              <button
-                type="button"
-                className="designer-btn designer-btn-preview"
-                onClick={() => setPreviewMode(!previewMode)}
-              >
-                <i className={`bi ${previewMode ? 'bi-pencil-square' : 'bi-eye-fill'}`} />
-                {previewMode ? 'Exit Preview' : 'Preview Live Layout'}
-              </button>
-
-              <button
-                type="button"
-                className="designer-btn designer-btn-outline"
-                onClick={handleReset}
-                disabled={!canConfigure}
-              >
-                <i className="bi bi-arrow-counterclockwise" />
-                Reset Layout
-              </button>
             </div>
           </div>
 
-          {/* Section & Chart Toggles */}
+          <button
+            type="button"
+            className={`ds-toolbar-btn ds-status-btn ${setting.enabled ? 'enabled' : 'disabled'}`}
+            onClick={() => setSetting((prev) => ({ ...prev, enabled: !prev.enabled }))}
+            title="Toggle whether dashboard is visible for this role"
+            disabled={!canConfigure}
+          >
+            <i className={`bi ${setting.enabled ? 'bi-check-circle-fill' : 'bi-slash-circle-fill'}`} />
+            <span>{setting.enabled ? 'Enabled' : 'Disabled'}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`ds-toolbar-btn ${previewMode ? 'ds-preview-active-btn' : 'ds-outline-btn'}`}
+            onClick={() => setPreviewMode(!previewMode)}
+          >
+            <i className={`bi ${previewMode ? 'bi-pencil-square' : 'bi-eye-fill'}`} />
+            <span>{previewMode ? 'Exit Preview' : 'Preview Live'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="ds-toolbar-btn ds-outline-btn"
+            onClick={handleReset}
+            disabled={!canConfigure}
+            title="Reset dashboard layout to defaults"
+          >
+            <i className="bi bi-arrow-counterclockwise" />
+            <span>Reset</span>
+          </button>
+
+          <div className="ds-toolbar-info">
+            <div className="ds-target-highlight">
+              <i className="bi bi-bullseye" />
+              <span>Target: Row {activeRowIdx + 1}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Attached Section Toggles Compact Bar */}
+        <div className="designer-control-panel">
           <div className="sections-toggle-bar">
-            <span style={{ fontWeight: 700, color: '#1e293b' }}>
-              <i className="bi bi-toggles me-1 text-primary" />
+            <span className="sections-toggle-heading">
+              <i className="bi bi-toggles" />
               Attached Sections:
             </span>
 

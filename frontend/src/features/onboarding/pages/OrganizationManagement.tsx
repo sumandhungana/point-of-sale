@@ -1,6 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Sidebar } from '@/components/Sidebar';
-import Navbar from '@/components/Navbar';
 import { usePermission } from '@/core/rbac/usePermission';
 import { getAllOrganization, GetAllMember, approveOrganization } from '../../services/organizationService';
 import { getRoles, RoleResponse } from '@/services/roleService';
@@ -12,41 +11,39 @@ export const OrganizationManagement: React.FC = () => {
     const [organizations, setOrganizations] = useState<GetAllMember[]>([]);
     const [roles, setRoles] = useState<RoleResponse[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
-    const [refreshing, setRefreshing] = useState<boolean>(false);
     const [activeTab, setActiveTab] = useState<'active' | 'draft'>('active');
     const [selectedRoles, setSelectedRoles] = useState<Record<number, string>>({});
     const [approvingOrgId, setApprovingOrgId] = useState<number | null>(null);
     const [searchQuery, setSearchQuery] = useState<string>('');
+    const [typeFilter, setTypeFilter] = useState<string>('');
+    const [sortBy, setSortBy] = useState<string>('newest');
 
     const navigate = useNavigate();
     const { hasPermission } = usePermission();
     const canAddOrganization = hasPermission('organization:registration');
 
     useEffect(() => {
-        loadData(true);
+        void loadData(true);
     }, []);
 
     const loadData = async (showLoading = true) => {
         if (showLoading) setLoading(true);
-        setRefreshing(true);
         try {
             const [fetchedOrganizations, fetchedRoles] = await Promise.all([
                 getAllOrganization(true),
-                getRoles().catch(() => [] as RoleResponse[])
+                getRoles().catch(() => [] as RoleResponse[]),
             ]);
 
             const orgList = fetchedOrganizations || [];
             setOrganizations(orgList);
             setRoles(fetchedRoles || []);
 
-            // If active tab has no active organizations but drafts exist, auto-select draft tab
             const hasActive = orgList.some((org) => org.isActive !== false);
             const hasDraft = orgList.some((org) => org.isActive === false);
             if (!hasActive && hasDraft) {
                 setActiveTab('draft');
             }
 
-            // Pre-seed selected roles for drafts
             const initialRoles: Record<number, string> = {};
             orgList.forEach((org) => {
                 if (org.roleId) {
@@ -59,7 +56,6 @@ export const OrganizationManagement: React.FC = () => {
             toast.error('Failed to load organization data');
         } finally {
             setLoading(false);
-            setRefreshing(false);
         }
     };
 
@@ -95,9 +91,9 @@ export const OrganizationManagement: React.FC = () => {
     };
 
     const getInitials = (name?: string) => {
-        if (!name) return 'ORG';
+        if (!name) return 'OR';
         const words = name.trim().split(/\s+/).filter(Boolean);
-        if (words.length === 0) return 'ORG';
+        if (words.length === 0) return 'OR';
         if (words.length === 1) return words[0].substring(0, 2).toUpperCase();
         return (words[0][0] + words[1][0]).toUpperCase();
     };
@@ -112,390 +108,412 @@ export const OrganizationManagement: React.FC = () => {
         }
     };
 
-    // Filter organizations by search query
-    const filteredOrganizations = useMemo(() => {
-        if (!searchQuery.trim()) return organizations;
-        const q = searchQuery.toLowerCase().trim();
-        return organizations.filter((org) => {
-            return (
-                (org.organizationName && org.organizationName.toLowerCase().includes(q)) ||
-                (org.organizationAddress && org.organizationAddress.toLowerCase().includes(q)) ||
-                (org.branch && org.branch.toLowerCase().includes(q)) ||
-                (org.panVatNumber && org.panVatNumber.toLowerCase().includes(q)) ||
-                (org.organizationType && org.organizationType.toLowerCase().includes(q)) ||
-                (org.organizationEmail && org.organizationEmail.toLowerCase().includes(q)) ||
-                (org.organizationContactNumber && org.organizationContactNumber.toLowerCase().includes(q)) ||
-                (org.userName && org.userName.toLowerCase().includes(q)) ||
-                (org.userEmail && org.userEmail.toLowerCase().includes(q))
-            );
-        });
-    }, [organizations, searchQuery]);
+    const organizationTypes = useMemo(() => {
+        return Array.from(new Set(organizations.map((o) => o.organizationType).filter(Boolean))) as string[];
+    }, [organizations]);
 
-    // Filter organizations by status
+    const filteredOrganizations = useMemo(() => {
+        return organizations
+            .filter((org) => {
+                if (typeFilter && (org.organizationType || '') !== typeFilter) {
+                    return false;
+                }
+                if (!searchQuery.trim()) return true;
+                const q = searchQuery.toLowerCase().trim();
+                return (
+                    (org.organizationName && org.organizationName.toLowerCase().includes(q)) ||
+                    (org.organizationAddress && org.organizationAddress.toLowerCase().includes(q)) ||
+                    (org.branch && org.branch.toLowerCase().includes(q)) ||
+                    (org.panVatNumber && org.panVatNumber.toLowerCase().includes(q)) ||
+                    (org.organizationType && org.organizationType.toLowerCase().includes(q)) ||
+                    (org.organizationEmail && org.organizationEmail.toLowerCase().includes(q)) ||
+                    (org.organizationContactNumber && org.organizationContactNumber.toLowerCase().includes(q)) ||
+                    (org.userName && org.userName.toLowerCase().includes(q)) ||
+                    (org.userEmail && org.userEmail.toLowerCase().includes(q))
+                );
+            })
+            .sort((a, b) => {
+                if (sortBy === 'name_asc') {
+                    return (a.organizationName || '').localeCompare(b.organizationName || '');
+                }
+                if (sortBy === 'name_desc') {
+                    return (b.organizationName || '').localeCompare(a.organizationName || '');
+                }
+                if (sortBy === 'oldest') {
+                    return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+                }
+                return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+            });
+    }, [organizations, searchQuery, typeFilter, sortBy]);
+
     const activeOrganizations = filteredOrganizations.filter((org) => org.isActive !== false);
     const draftOrganizations = filteredOrganizations.filter((org) => org.isActive === false);
 
-    // Calculate Summary Stats based on raw organizations list
     const totalOrganizations = organizations.length;
     const totalActiveCount = organizations.filter((org) => org.isActive !== false).length;
     const totalDraftCount = organizations.filter((org) => org.isActive === false).length;
-    const uniqueTypes = new Set(organizations.map((org) => org.organizationType).filter(Boolean)).size;
+    const uniqueTypes = organizationTypes.length;
 
     return (
-        <div className="user-management-page-wrapper">
+        <div className="org-management-page-wrapper">
             <Sidebar />
-            <div className="user-management-container">
-                <Navbar />
-
-                <div className="user-management-content">
-                    {/* Header with Title and Actions */}
-                    <div className="org-header-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                        <div>
-                            <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 700, color: '#0f172a' }}>Organization Management</h2>
-                            <p style={{ margin: '4px 0 0', fontSize: '14px', color: '#64748b' }}>
-                                View, search, and manage registered and pending organizations
-                            </p>
+            <div className="org-management-container">
+                <div className="org-management-card">
+                    {/* Summary Section (Matching Staff, Rental & Loan UI) */}
+                    <div className="org-summary-container">
+                        <div
+                            className={`org-summary-box active ${activeTab === 'active' ? 'active-filter' : ''}`}
+                            onClick={() => setActiveTab('active')}
+                            title="Click to view Active Organizations"
+                        >
+                            <div className="org-summary-title-row">
+                                <span className="org-summary-title">Active Organizations</span>
+                                {activeTab === 'active' && <span className="org-summary-active-pill">Viewing</span>}
+                            </div>
+                            <span className="org-summary-value">{totalActiveCount}</span>
+                            <span className="org-summary-count-sub">Approved & operational</span>
                         </div>
-                        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                            <button
-                                type="button"
-                                className="btn-primary"
-                                style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '6px',
-                                    padding: '8px 16px',
-                                    borderRadius: '8px',
-                                    fontSize: '13px',
-                                    backgroundColor: '#f1f5f9',
-                                    color: '#0f172a',
-                                    border: '1px solid #cbd5e1',
-                                    cursor: 'pointer'
-                                }}
-                                onClick={() => loadData(false)}
-                                disabled={refreshing}
-                                title="Refresh organizations list"
-                            >
-                                <span className={refreshing ? 'spinner-border spinner-border-sm' : ''}>
-                                    {!refreshing && '🔄'}
-                                </span>
-                                <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
-                            </button>
 
-                            {canAddOrganization && (
+                        <div
+                            className={`org-summary-box draft ${activeTab === 'draft' ? 'active-filter' : ''}`}
+                            onClick={() => setActiveTab('draft')}
+                            title="Click to view Draft / Pending Organizations"
+                        >
+                            <div className="org-summary-title-row">
+                                <span className="org-summary-title">Draft / Pending</span>
+                                {activeTab === 'draft' && <span className="org-summary-active-pill">Viewing</span>}
+                            </div>
+                            <span className="org-summary-value">{totalDraftCount}</span>
+                            <span className="org-summary-count-sub">Awaiting role & approval</span>
+                        </div>
+
+                        <div
+                            className="org-summary-box total"
+                            onClick={() => {
+                                setActiveTab('active');
+                                setSearchQuery('');
+                                setTypeFilter('');
+                            }}
+                            title="Click to reset filters and view all organizations"
+                        >
+                            <div className="org-summary-title-row">
+                                <span className="org-summary-title">Total Organizations</span>
+                            </div>
+                            <span className="org-summary-value">{totalOrganizations}</span>
+                            <span className="org-summary-count-sub">{uniqueTypes} organization type(s)</span>
+                        </div>
+                    </div>
+
+                    {/* Toolbar (Identical Fluid Layout to Staff / Rental / Loan) */}
+                    <div className="org-toolbar">
+                        <button
+                            type="button"
+                            className={`org-toolbar-btn org-tab-active-btn ${activeTab === 'active' ? 'is-selected' : ''}`}
+                            onClick={() => setActiveTab('active')}
+                            title="Show Active Organizations"
+                        >
+                            <i className="bi bi-building-check" />
+                            Active ({totalActiveCount})
+                        </button>
+
+                        <button
+                            type="button"
+                            className={`org-toolbar-btn org-tab-draft-btn ${activeTab === 'draft' ? 'is-selected' : ''}`}
+                            onClick={() => setActiveTab('draft')}
+                            title="Show Draft Organizations"
+                        >
+                            <i className="bi bi-hourglass-split" />
+                            Draft ({totalDraftCount})
+                        </button>
+
+                        {/* Search Box with Integrated Sort */}
+                        <div className="org-toolbar-search">
+                            <div className="org-toolbar-search-input-wrap">
+                                <i className="bi bi-search org-search-icon" />
+                                <input
+                                    type="text"
+                                    placeholder="Search org by name, branch, PAN, email..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                />
+                                {searchQuery && (
+                                    <button
+                                        type="button"
+                                        className="clear-btn"
+                                        onClick={() => setSearchQuery('')}
+                                        title="Clear search"
+                                    >
+                                        <i className="bi bi-x-circle-fill" />
+                                    </button>
+                                )}
+                            </div>
+
+                            <div className="org-toolbar-search-selects-wrap">
+                                <i className="bi bi-sort-down org-search-sort-icon" />
+                                <select
+                                    value={sortBy}
+                                    onChange={(e) => setSortBy(e.target.value)}
+                                    title="Sort organizations"
+                                >
+                                    <option value="newest">Newest</option>
+                                    <option value="name_asc">A-Z</option>
+                                    <option value="name_desc">Z-A</option>
+                                    <option value="oldest">Oldest</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Type Filter */}
+                        <div className="org-toolbar-filter-group">
+                            <div className="org-toolbar-select-wrap">
+                                <i className="bi bi-funnel" />
+                                <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                                    <option value="">All Types</option>
+                                    {organizationTypes.map((t) => (
+                                        <option key={t} value={t}>
+                                            {t}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="org-toolbar-info">
+                            <div className="org-types-highlight" title={`${uniqueTypes} Organization Types`}>
+                                <i className="bi bi-tags" />
+                                <span className="org-toolbar-info-text">
+                                    <span className="org-toolbar-info-label">Types: </span>
+                                    <strong className="org-toolbar-info-value">{uniqueTypes}</strong>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Organizations List */}
+                {loading ? (
+                    <div className="org-management-loading">
+                        <i className="bi bi-arrow-clockwise spin me-2" />
+                        Loading organizations...
+                    </div>
+                ) : activeTab === 'active' ? (
+                    activeOrganizations.length === 0 ? (
+                        <div className="org-management-empty">
+                            <i className="bi bi-building me-2" />
+                            <div>No active organizations found matching your filter.</div>
+                            {totalDraftCount > 0 && (
                                 <button
                                     type="button"
-                                    className="btn-primary"
-                                    style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '6px',
-                                        padding: '8px 16px',
-                                        borderRadius: '8px',
-                                        fontSize: '13px',
-                                        cursor: 'pointer'
-                                    }}
-                                    onClick={() => navigate('/add-organization')}
+                                    className="org-switch-draft-btn"
+                                    onClick={() => setActiveTab('draft')}
                                 >
-                                    <span>+</span>
-                                    <span>Add Organization</span>
+                                    View Draft Organizations ({totalDraftCount})
                                 </button>
                             )}
                         </div>
-                    </div>
+                    ) : (
+                        activeOrganizations.map((org) => {
+                            const initials = getInitials(org.organizationName);
 
-                    {/* Stats Banners */}
-                    <div className="org-stats-row">
-                        <div className="stat-card">
-                            <div className="stat-icon-box blue-bg">🏢</div>
-                            <div className="stat-info">
-                                <span className="stat-label">Total Organizations</span>
-                                <span className="stat-value blue-text">{totalOrganizations}</span>
-                            </div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon-box green-bg">✓</div>
-                            <div className="stat-info">
-                                <span className="stat-label">Active Organizations</span>
-                                <span className="stat-value green-text">{totalActiveCount}</span>
-                            </div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon-box red">⏳</div>
-                            <div className="stat-info">
-                                <span className="stat-label">Draft / Pending</span>
-                                <span className="stat-value" style={{ color: '#d97706' }}>
-                                    {totalDraftCount}
-                                </span>
-                            </div>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-icon-box navy">🏷️</div>
-                            <div className="stat-info">
-                                <span className="stat-label">Organization Types</span>
-                                <span className="stat-value blue-text">{uniqueTypes}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Tabs & Search Bar */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-                        <div className="tab-container" style={{ margin: 0 }}>
-                            <button
-                                type="button"
-                                className={`tab-btn ${activeTab === 'active' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('active')}
-                            >
-                                Active Organizations
-                                <span className="tab-badge">{totalActiveCount}</span>
-                            </button>
-                            <button
-                                type="button"
-                                className={`tab-btn ${activeTab === 'draft' ? 'active' : ''}`}
-                                onClick={() => setActiveTab('draft')}
-                            >
-                                Draft Organizations
-                                <span className={`tab-badge ${totalDraftCount > 0 ? 'badge-amber pulse' : ''}`}>
-                                    {totalDraftCount}
-                                </span>
-                            </button>
-                        </div>
-
-                        {/* Search Box */}
-                        <div style={{ minWidth: '240px', maxWidth: '360px', flex: 1 }}>
-                            <input
-                                type="text"
-                                className="form-control"
-                                placeholder="🔍 Search organizations by name, branch, pan..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                style={{
-                                    padding: '8px 14px',
-                                    borderRadius: '8px',
-                                    border: '1px solid #cbd5e1',
-                                    fontSize: '13px',
-                                    width: '100%',
-                                    outline: 'none',
-                                    backgroundColor: '#ffffff'
-                                }}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Tab Content */}
-                    {loading ? (
-                        <div className="loading-container" style={{ padding: '60px 20px', textAlign: 'center', color: '#64748b' }}>
-                            <div className="spinner-border text-primary mb-2" role="status">
-                                <span className="visually-hidden">Loading...</span>
-                            </div>
-                            <div>Loading organizations...</div>
-                        </div>
-                    ) : activeTab === 'active' ? (
-                        /* Active Organizations View */
-                        <div className="role-list-container">
-                            {activeOrganizations.length === 0 ? (
-                                <div className="empty-container" style={{ padding: '48px 20px', textAlign: 'center', background: '#ffffff', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
-                                    <div style={{ fontSize: '42px', marginBottom: '12px' }}>🏢</div>
-                                    <div style={{ fontSize: '16px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
-                                        No Active Organizations Found
-                                    </div>
-                                    {totalDraftCount > 0 ? (
-                                        <div style={{ marginTop: '10px' }}>
-                                            <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '16px' }}>
-                                                There {totalDraftCount === 1 ? 'is' : 'are'} <strong>{totalDraftCount}</strong> draft organization{totalDraftCount > 1 ? 's' : ''} awaiting approval.
-                                            </p>
-                                            <button
-                                                type="button"
-                                                className="btn-primary"
-                                                style={{ padding: '8px 18px', fontSize: '14px', borderRadius: '8px', cursor: 'pointer' }}
-                                                onClick={() => setActiveTab('draft')}
-                                            >
-                                                View Draft Organizations ({totalDraftCount})
-                                            </button>
-                                        </div>
-                                    ) : (
-                                        <p style={{ color: '#64748b', fontSize: '14px', margin: 0 }}>
-                                            {searchQuery ? 'No organizations match your search query.' : 'There are currently no active organizations registered.'}
-                                        </p>
-                                    )}
-                                </div>
-                            ) : (
-                                activeOrganizations.map((org) => {
-                                    const initials = getInitials(org.organizationName);
-
-                                    return (
-                                        <div className="role-item-card" key={org.id}>
-                                            <div className="role-avatar">{initials}</div>
-
-                                            <div className="role-main-details">
-                                                <div className="role-title-row">
-                                                    <span className="role-card-name">{org.organizationName}</span>
-                                                    <span className="role-id-badge">#ORG-{org.id}</span>
-                                                    <span className="badge-org-active ms-2">Active</span>
+                            return (
+                                <div className="org-management-item-card" key={org.id}>
+                                    <div className="org-management-item-header">
+                                        {/* Left: Avatar + Organization Info */}
+                                        <div className="org-management-item-info">
+                                            <div className="org-management-avatar">{initials}</div>
+                                            <div className="org-management-item-details">
+                                                <div className="org-management-name-row">
+                                                    <span className="org-management-item-name">
+                                                        {org.organizationName}
+                                                    </span>
+                                                    <span className="org-id-chip">#ORG-{org.id}</span>
                                                 </div>
-
-                                                <div className="role-sub-text">
-                                                    <span>Branch: {org.branch || 'Main Branch'}</span>
-                                                    <span>•</span>
-                                                    <span>Address: {org.organizationAddress || 'N/A'}</span>
+                                                <div className="org-management-item-meta">
+                                                    <i className="bi bi-diagram-3" />
+                                                    <span>{org.branch || 'Main Branch'}</span>
+                                                    <span className="org-meta-sep">•</span>
+                                                    <i className="bi bi-geo-alt" />
+                                                    <span className="org-meta-truncate">
+                                                        {org.organizationAddress || 'N/A'}
+                                                    </span>
                                                     {org.panVatNumber && (
                                                         <>
-                                                            <span>•</span>
-                                                            <span>PAN/VAT: {org.panVatNumber}</span>
-                                                        </>
-                                                    )}
-                                                    {org.organizationContactNumber && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>Phone: {org.organizationContactNumber}</span>
-                                                        </>
-                                                    )}
-                                                    {org.organizationEmail && (
-                                                        <>
-                                                            <span>•</span>
-                                                            <span>Email: {org.organizationEmail}</span>
+                                                            <span className="org-meta-sep">•</span>
+                                                            <span>PAN: {org.panVatNumber}</span>
                                                         </>
                                                     )}
                                                 </div>
+                                                {(org.organizationContactNumber || org.organizationEmail) && (
+                                                    <div className="org-management-item-meta">
+                                                        {org.organizationContactNumber && (
+                                                            <>
+                                                                <i className="bi bi-telephone" />
+                                                                <span>{org.organizationContactNumber}</span>
+                                                            </>
+                                                        )}
+                                                        {org.organizationContactNumber && org.organizationEmail && (
+                                                            <span className="org-meta-sep">•</span>
+                                                        )}
+                                                        {org.organizationEmail && (
+                                                            <>
+                                                                <i className="bi bi-envelope" />
+                                                                <span className="org-meta-truncate">
+                                                                    {org.organizationEmail}
+                                                                </span>
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                )}
                                             </div>
+                                        </div>
 
-                                            <div className="role-card-right">
-                                                <span className="badge-role">
-                                                    {org.organizationType || 'Standard'}
-                                                </span>
+                                        {/* Right: Compact Parallel Stacked Boxes (Type / Status / Created) */}
+                                        <div className="org-item-right">
+                                            <div className="org-metrics-group">
+                                                <div className="org-metric-box type-box">
+                                                    <span className="org-metric-label">Org Type:</span>
+                                                    <span className="org-metric-value type">
+                                                        {org.organizationType || 'Standard'}
+                                                    </span>
+                                                </div>
 
-                                                <div className="vertical-divider"></div>
+                                                <div className="org-metric-box status-box">
+                                                    <span className="org-metric-label">Status:</span>
+                                                    <span className="org-metric-value status">Active</span>
+                                                </div>
 
-                                                <div style={{ textAlign: 'right', fontSize: '12px', color: '#64748b' }}>
-                                                    <div>By: <strong>{org.createdBy || 'System'}</strong></div>
-                                                    <div>{formatDate(org.createdAt)}</div>
+                                                <div className="org-metric-box created-box">
+                                                    <span className="org-metric-label">Created:</span>
+                                                    <span className="org-metric-value created">
+                                                        {org.createdBy || 'System'} • {formatDate(org.createdAt)}
+                                                    </span>
                                                 </div>
                                             </div>
                                         </div>
-                                    );
-                                })
-                            )}
-                        </div>
-                    ) : (
-                        /* Draft Organizations View */
-                        <div className="role-list-container">
-                            {draftOrganizations.length === 0 ? (
-                                <div className="draft-empty-state">
-                                    <div className="icon">📋</div>
-                                    <h4>No Draft Organizations Pending Approval</h4>
-                                    <p>
-                                        When organizations register externally from the login page, they will appear here in Draft.
-                                        You can assign roles and approve them to activate their users.
-                                    </p>
+                                    </div>
                                 </div>
-                            ) : (
-                                draftOrganizations.map((org) => {
-                                    const currentRoleValue = selectedRoles[org.id] ?? (org.roleId ? String(org.roleId) : '');
+                            );
+                        })
+                    )
+                ) : draftOrganizations.length === 0 ? (
+                    <div className="org-management-empty">
+                        <i className="bi bi-clipboard-check me-2" />
+                        No draft organizations pending approval.
+                    </div>
+                ) : (
+                    draftOrganizations.map((org) => {
+                        const currentRoleValue =
+                            selectedRoles[org.id] ?? (org.roleId ? String(org.roleId) : '');
 
-                                    return (
-                                        <div className="draft-item-card" key={org.id}>
-                                            <div className="draft-header-row">
-                                                <div className="draft-org-title">
-                                                    <span>🏢 {org.organizationName}</span>
-                                                    <span className="role-id-badge">#ORG-{org.id}</span>
-                                                    <span className="badge-role">{org.organizationType || 'Standard'}</span>
-                                                </div>
-                                                <div>
-                                                    <span className="badge-org-draft">
-                                                        <i className="bi bi-clock-history"></i> Draft / Pending Approval
-                                                    </span>
-                                                </div>
-                                            </div>
+                        return (
+                            <div className="org-draft-item-card" key={org.id}>
+                                <div className="org-draft-header-row">
+                                    <div className="org-draft-title">
+                                        <span className="org-management-avatar draft">
+                                            {getInitials(org.organizationName)}
+                                        </span>
+                                        <span>{org.organizationName}</span>
+                                        <span className="org-id-chip">#ORG-{org.id}</span>
+                                        <span className="org-type-chip">{org.organizationType || 'Standard'}</span>
+                                    </div>
+                                    <span className="org-draft-badge">
+                                        <i className="bi bi-clock-history" /> Pending Approval
+                                    </span>
+                                </div>
 
-                                            <div className="draft-info-grid">
-                                                <div className="draft-info-item">
-                                                    <strong>Branch & Address</strong>
-                                                    <span>{org.branch || 'Main Branch'} • {org.organizationAddress || 'N/A'}</span>
-                                                </div>
-                                                <div className="draft-info-item">
-                                                    <strong>PAN / VAT</strong>
-                                                    <span>{org.panVatNumber || 'Not Provided'}</span>
-                                                </div>
-                                                <div className="draft-info-item">
-                                                    <strong>Contact & Email</strong>
-                                                    <span>{org.organizationContactNumber || 'N/A'} • {org.organizationEmail || org.userEmail || 'N/A'}</span>
-                                                </div>
-                                                <div className="draft-info-item">
-                                                    <strong>Registered User</strong>
-                                                    <span>{org.userName || org.userEmail || 'Self-Registered'}</span>
-                                                </div>
-                                                <div className="draft-info-item">
-                                                    <strong>Submission Date</strong>
-                                                    <span>
-                                                        {org.createdAt
-                                                            ? new Date(org.createdAt).toLocaleString()
-                                                            : 'N/A'}
-                                                    </span>
-                                                </div>
-                                                <div className="draft-info-item">
-                                                    <strong>Current Role Assigned</strong>
-                                                    <span>{org.roleName || org.roleId || 'None'}</span>
-                                                </div>
-                                            </div>
+                                <div className="org-draft-info-grid">
+                                    <div className="org-draft-info-item">
+                                        <strong>Branch & Address</strong>
+                                        <span>
+                                            {org.branch || 'Main Branch'} • {org.organizationAddress || 'N/A'}
+                                        </span>
+                                    </div>
+                                    <div className="org-draft-info-item">
+                                        <strong>PAN / VAT</strong>
+                                        <span>{org.panVatNumber || 'Not Provided'}</span>
+                                    </div>
+                                    <div className="org-draft-info-item">
+                                        <strong>Contact & Email</strong>
+                                        <span>
+                                            {org.organizationContactNumber || 'N/A'} •{' '}
+                                            {org.organizationEmail || org.userEmail || 'N/A'}
+                                        </span>
+                                    </div>
+                                    <div className="org-draft-info-item">
+                                        <strong>Registered User</strong>
+                                        <span>{org.userName || org.userEmail || 'Self-Registered'}</span>
+                                    </div>
+                                    <div className="org-draft-info-item">
+                                        <strong>Submission Date</strong>
+                                        <span>
+                                            {org.createdAt ? new Date(org.createdAt).toLocaleString() : 'N/A'}
+                                        </span>
+                                    </div>
+                                    <div className="org-draft-info-item">
+                                        <strong>Current Role</strong>
+                                        <span>{org.roleName || org.roleId || 'None'}</span>
+                                    </div>
+                                </div>
 
-                                            <div className="draft-actions-bar">
-                                                <div className="draft-role-picker">
-                                                    <label htmlFor={`role-select-${org.id}`}>
-                                                        Assign Role:
-                                                    </label>
-                                                    <select
-                                                        id={`role-select-${org.id}`}
-                                                        className="table-role-select"
-                                                        value={currentRoleValue}
-                                                        onChange={(e) => handleRoleChange(org.id, e.target.value)}
-                                                        disabled={approvingOrgId === org.id}
-                                                    >
-                                                        <option value="">-- Select Role to Assign --</option>
-                                                        {roles.map((r) => (
-                                                            <option key={r.id} value={String(r.id)}>
-                                                                {r.name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </div>
+                                <div className="org-draft-actions-bar">
+                                    <div className="org-draft-role-picker">
+                                        <label htmlFor={`role-select-${org.id}`}>Assign Role:</label>
+                                        <select
+                                            id={`role-select-${org.id}`}
+                                            className="org-role-select"
+                                            value={currentRoleValue}
+                                            onChange={(e) => handleRoleChange(org.id, e.target.value)}
+                                            disabled={approvingOrgId === org.id}
+                                        >
+                                            <option value="">-- Select Role to Assign --</option>
+                                            {roles.map((r) => (
+                                                <option key={r.id} value={String(r.id)}>
+                                                    {r.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
 
-                                                <button
-                                                    type="button"
-                                                    className="btn-approve-org"
-                                                    onClick={() => handleApprove(org)}
-                                                    disabled={approvingOrgId === org.id}
-                                                >
-                                                    {approvingOrgId === org.id ? (
-                                                        <>
-                                                            <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-                                                            Approving...
-                                                        </>
-                                                    ) : (
-                                                        <>✓ Approve & Activate</>
-                                                    )}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    );
-                                })
-                            )}
-                        </div>
-                    )}
-                </div>
-
-                {/* Sticky Bottom-Right Onboard Button - Hidden in Draft tab */}
-                {canAddOrganization && activeTab === 'active' && (
-                    <button
-                        type="button"
-                        className="btn-sticky-add-org"
-                        onClick={() => navigate('/add-organization')}
-                        title="Onboard New Organization"
-                    >
-                        <span style={{ fontSize: '18px', fontWeight: 'bold', lineHeight: 1 }}>+</span>
-                        <span>Onboard New Organization</span>
-                    </button>
+                                    <button
+                                        type="button"
+                                        className="org-btn-approve"
+                                        onClick={() => void handleApprove(org)}
+                                        disabled={approvingOrgId === org.id}
+                                    >
+                                        {approvingOrgId === org.id ? (
+                                            <>
+                                                <span
+                                                    className="spinner-border spinner-border-sm me-1"
+                                                    role="status"
+                                                    aria-hidden="true"
+                                                />
+                                                Approving...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <i className="bi bi-check-lg" /> Approve & Activate
+                                            </>
+                                        )}
+                                    </button>
+                                </div>
+                            </div>
+                        );
+                    })
                 )}
             </div>
+
+            {/* Sticky Bottom-Right Onboard Button - Shown in Active tab */}
+            {canAddOrganization && activeTab === 'active' && (
+                <button
+                    type="button"
+                    className="org-management-add-button"
+                    onClick={() => navigate('/add-organization')}
+                    title="Onboard New Organization"
+                >
+                    <i className="bi bi-plus-lg" />
+                    <span>Onboard New Organization</span>
+                </button>
+            )}
         </div>
     );
 };

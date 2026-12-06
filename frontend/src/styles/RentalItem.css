@@ -132,7 +132,7 @@
 .rental-toolbar {
   display: flex;
   align-items: center;
-  gap: clamp(4px, 0.45vw, 6px);
+  gap: clamp(6px, 0.7vw, 10px);
   width: 100%;
   margin-bottom: 1rem;
   flex-wrap: nowrap;
@@ -166,18 +166,6 @@
   box-shadow: 0 6px 18px rgba(23, 162, 184, 0.35);
 }
 
-.rental-refresh-btn {
-  background: #ffffff;
-  color: #334155;
-  border: 1px solid #cbd5e1;
-}
-
-.rental-refresh-btn:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
-  color: #0f172a;
-}
-
 .rental-reminder-btn {
   background: linear-gradient(135deg, #f59e0b, #d97706);
   color: #ffffff;
@@ -190,9 +178,9 @@
 
 /* Integrated Search Box with Embedded Sort */
 .rental-toolbar-search {
-  flex: 1 1 140px;
-  min-width: 90px;
-  max-width: 300px;
+  flex: 1 1 160px;
+  min-width: 100px;
+  max-width: none;
   height: 35px;
   display: flex;
   align-items: center;
@@ -390,8 +378,8 @@
 .rental-toolbar-info {
   display: flex;
   align-items: center;
-  gap: clamp(4px, 0.4vw, 6px);
-  margin-left: auto;
+  gap: clamp(6px, 0.7vw, 10px);
+  margin-left: 0;
   flex-shrink: 0;
 }
 
@@ -433,14 +421,14 @@
 }
 
 /* ==========================================================================
-   Compact Rental Item List Card (Smaller, Staff-Like Layout)
+   Compact Rental Item List Card (Parallel Stacked Boxes like Inventory/Staff)
    ========================================================================== */
 
 .rental-management-item-card {
   background: #ffffff;
   border: 1px solid #e9ecef;
-  border-radius: 12px;
-  padding: 0.68rem 1.05rem;
+  border-radius: 11px;
+  padding: 0.72rem 1rem;
   margin-bottom: 0.55rem;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.035);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
@@ -459,66 +447,96 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  gap: 0.9rem;
+  gap: 0.75rem;
 }
 
 /* Left: Icon + Item Info */
 .rental-management-item-info {
   display: flex;
   align-items: center;
-  gap: 0.85rem;
+  gap: 0.7rem;
   flex: 1 1 auto;
-  min-width: 180px;
-  max-width: 440px;
+  min-width: 160px;
 }
 
 .rental-management-icon-placeholder {
-  width: 42px;
-  height: 42px;
-  min-width: 42px;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
   border-radius: 50%;
   background: linear-gradient(135deg, #3b82f6, #2563eb);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 600;
   flex-shrink: 0;
-  box-shadow: 0 3px 8px rgba(59, 130, 246, 0.24);
+  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.22);
 }
 
 .rental-management-item-details {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   flex: 1;
 }
 
+.rental-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
 .rental-management-item-name {
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   font-weight: 700;
   color: #1e293b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.22;
+  min-width: 0;
+}
+
+.rental-direction-badge {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1.25;
+  display: inline-block;
+  width: fit-content;
+  flex-shrink: 0;
+  letter-spacing: 0.3px;
+}
+
+.rental-direction-badge.is-out {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.rental-direction-badge.is-in {
+  background: #dcfce7;
+  color: #15803d;
 }
 
 .rental-management-item-meta {
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: #64748b;
   display: flex;
   align-items: center;
-  gap: 0.32rem;
+  gap: 0.3rem;
   min-width: 0;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .rental-management-item-meta i {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   flex-shrink: 0;
 }
 
@@ -533,82 +551,108 @@
   min-width: 0;
 }
 
-/* Middle: Compact Due / Paid Badge */
-.rental-management-middle-financials {
+/* Right: Parallel Stacked Metric Boxes (Matching Inventory & Staff List) */
+.rental-item-right {
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
-.rental-due-badge,
-.rental-paid-badge {
-  min-width: 155px;
-  height: 36px;
-  box-sizing: border-box;
-  display: inline-flex;
+.rental-metrics-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 210px;
+}
+
+.rental-metric-box {
+  border-radius: 5px;
+  padding: 3.5px 9px;
+  display: flex;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  padding: 0 0.95rem;
-  border-radius: 9px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
   white-space: nowrap;
+  min-width: 210px;
+  min-height: 24px;
   transition: all 0.2s ease;
 }
 
-.rental-due-badge {
-  background: #fef2f2;
-  color: #dc2626;
+.rental-metric-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.rental-metric-value {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rental-metric-box.rental-box {
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.rental-metric-box.rental-box .rental-metric-label {
+  color: #1d4ed8;
+}
+
+.rental-metric-box.rental-box .rental-metric-value {
+  color: #2563eb;
+}
+
+.rental-management-item-card:hover .rental-metric-box.rental-box {
+  background-color: #dbeafe;
+  border-color: #93c5fd;
+  box-shadow: 0 2px 6px rgba(37, 93, 206, 0.15);
+}
+
+.rental-metric-box.due-box {
+  background-color: #fef2f2;
   border: 1px solid #fecaca;
 }
 
-.rental-paid-badge {
-  background: #ecfdf5;
-  color: #059669;
-  border: 1px solid #a7f3d0;
+.rental-metric-box.due-box .rental-metric-label {
+  color: #b91c1c;
 }
 
-/* Right: Small Period & Amount Box */
-.rental-management-amount-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-  height: 40px;
-  box-sizing: border-box;
-  padding: 0.2rem 0.8rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 9px;
-  flex: 0 0 auto;
-  min-width: 118px;
-  text-align: right;
-  transition: all 0.2s ease;
+.rental-metric-box.due-box .rental-metric-value {
+  color: #dc2626;
 }
 
-.rental-management-item-card:hover .rental-management-amount-box {
-  background: #ffffff;
-  border-color: #bfdbfe;
+.rental-management-item-card:hover .rental-metric-box.due-box {
+  background-color: #fee2e2;
+  border-color: #fca5a5;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.15);
 }
 
-.rental-management-period-type {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #2563eb;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  line-height: 1.15;
+.rental-metric-box.paid-box,
+.rental-metric-box.settled-box {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
 }
 
-.rental-management-amount {
-  font-size: 0.98rem;
-  font-weight: 700;
-  color: #0f172a;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+.rental-metric-box.paid-box .rental-metric-label,
+.rental-metric-box.settled-box .rental-metric-label {
+  color: #15803d;
+}
+
+.rental-metric-box.paid-box .rental-metric-value,
+.rental-metric-box.settled-box .rental-metric-value {
+  color: #16a34a;
+}
+
+.rental-management-item-card:hover .rental-metric-box.paid-box,
+.rental-management-item-card:hover .rental-metric-box.settled-box {
+  background-color: #dcfce7;
+  border-color: #86efac;
+  box-shadow: 0 2px 6px rgba(22, 163, 74, 0.15);
 }
 
 /* ==========================================================================
@@ -712,33 +756,21 @@
   }
 
   .rental-management-item-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
     align-items: center;
-    gap: 0.65rem 0.6rem;
+    justify-content: space-between;
+    gap: 0.65rem;
   }
 
   .rental-management-item-info {
-    grid-column: 1;
+    flex: 1 1 auto;
     min-width: 0;
     max-width: 100%;
   }
 
-  .rental-management-amount-box {
-    grid-column: 2;
-  }
-
-  .rental-management-middle-financials {
-    grid-column: 1 / -1;
-    width: 100%;
-    padding-top: 0.5rem;
-    border-top: 1px solid #f1f5f9;
-  }
-
-  .rental-due-badge,
-  .rental-paid-badge {
-    width: 100%;
-    min-width: 0;
+  .rental-metrics-group,
+  .rental-metric-box {
+    min-width: 195px;
   }
 }
 
@@ -823,16 +855,8 @@
     text-align: center;
   }
 
-  .rental-refresh-btn {
-    grid-column: 1;
-    grid-row: 3;
-    width: 100%;
-    height: 36px;
-    justify-content: center;
-  }
-
   .rental-reminder-btn {
-    grid-column: 2;
+    grid-column: 1 / -1;
     grid-row: 3;
     width: 100%;
     height: 36px;
@@ -854,69 +878,67 @@
 
   /* Compact Rental List Card on Mobile */
   .rental-management-item-card {
-    padding: 0.65rem 0.8rem;
-    border-radius: 11px;
-    margin-bottom: 0.5rem;
+    padding: 0.5rem 0.72rem;
+    border-radius: 10px;
+    margin-bottom: 0.45rem;
   }
 
   .rental-management-item-header {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    gap: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
   }
 
   .rental-management-item-info {
-    grid-column: 1;
     min-width: 0;
     max-width: 100%;
-    gap: 0.65rem;
+    gap: 0.6rem;
   }
 
   .rental-management-icon-placeholder {
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    font-size: 0.95rem;
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    font-size: 0.92rem;
   }
 
   .rental-management-item-name {
-    font-size: 0.9rem;
-  }
-
-  .rental-management-item-meta {
-    font-size: 0.74rem;
-  }
-
-  .rental-management-amount-box {
-    grid-column: 2;
-    height: auto;
-    min-height: 36px;
-    min-width: 82px;
-    padding: 0.2rem 0.55rem;
-  }
-
-  .rental-management-period-type {
-    font-size: 0.62rem;
-  }
-
-  .rental-management-amount {
     font-size: 0.88rem;
   }
 
-  .rental-management-middle-financials {
-    grid-column: 1 / -1;
-    width: 100%;
-    padding-top: 0.45rem;
-    border-top: 1px solid #f1f5f9;
+  .rental-management-item-meta {
+    font-size: 0.72rem;
   }
 
-  .rental-due-badge,
-  .rental-paid-badge {
+  .rental-item-right {
+    width: 100%;
+    border-top: 1px dashed #e2e8f0;
+    padding-top: 6px;
+  }
+
+  .rental-metrics-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
     width: 100%;
     min-width: 0;
-    height: 34px;
-    font-size: 0.76rem;
+    gap: 2.5px;
+  }
+
+  .rental-metric-box {
+    width: 100%;
+    min-width: 0;
+    padding: 2px 8px;
+    min-height: 21px;
+  }
+
+  .rental-metric-label {
+    font-size: 10px;
+  }
+
+  .rental-metric-value {
+    font-size: 11px;
   }
 
   .rental-management-add-button {

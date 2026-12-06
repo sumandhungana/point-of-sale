@@ -603,16 +603,31 @@ export const StaffManagement = () => {
           filteredStaff.map((staff) => {
             const salaries = getSalaries(staff);
             const primarySalary = salaries[0];
+            const fin = getStaffFinancials(staff);
+            const todayStatus = getTodayStatusForStaff(staff.id);
+            const statusKey = todayStatus?.toUpperCase() || '';
+            const statusClass = statusKey ? `status-${statusKey.toLowerCase()}` : 'status-none';
+            const statusColors: Record<string, { bg: string; color: string; border: string }> = {
+              PRESENT: { bg: '#dcfce7', color: '#15803d', border: '#86efac' },
+              ABSENT: { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
+              HALF_DAY: { bg: '#fef3c7', color: '#b45309', border: '#fde047' },
+              LEAVE: { bg: '#f3e8ff', color: '#7e22ce', border: '#d8b4fe' },
+            };
+            const activeColor = statusColors[statusKey];
+            const salaryLabel = primarySalary?.salaryType
+              ? `${primarySalary.salaryType} Salary:`
+              : 'Salary Amount:';
 
             return (
-              <div key={staff.id} className="staff-management-staff-card">
+              <div
+                key={staff.id}
+                className="staff-management-staff-card"
+                onClick={() => navigate(`/staff/payment/${staff.id}`)}
+                title="Click to view payment statement"
+              >
                 <div className="staff-management-staff-header">
                   {/* Left: Staff Info */}
-                  <div
-                    className="staff-management-staff-info"
-                    onClick={() => navigate(`/staff/payment/${staff.id}`)}
-                    title="Click to view payment statement"
-                  >
+                  <div className="staff-management-staff-info">
                     <div className="staff-management-image-placeholder">
                       {staff.profileImageUrl ? (
                         <img
@@ -625,112 +640,105 @@ export const StaffManagement = () => {
                       )}
                     </div>
                     <div className="staff-management-staff-details">
-                      {(() => {
-                        const todayStatus = getTodayStatusForStaff(staff.id);
-                        return (
-                          <div className="staff-management-name-wrap">
-                            <div className="staff-management-staff-name">{staff.name}</div>
-                            {todayStatus && (
-                              <span
-                                style={{
-                                  fontSize: '0.72rem',
-                                  fontWeight: 700,
-                                  padding: '2px 8px',
-                                  borderRadius: '12px',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                  background:
-                                    todayStatus === 'PRESENT'
-                                      ? '#dcfce7'
-                                      : todayStatus === 'ABSENT'
-                                      ? '#fee2e2'
-                                      : todayStatus === 'HALF_DAY'
-                                      ? '#fef3c7'
-                                      : '#f3e8ff',
-                                  color:
-                                    todayStatus === 'PRESENT'
-                                      ? '#166534'
-                                      : todayStatus === 'ABSENT'
-                                      ? '#991b1b'
-                                      : todayStatus === 'HALF_DAY'
-                                      ? '#92400e'
-                                      : '#6b21a8',
-                                  border: `1px solid ${
-                                    todayStatus === 'PRESENT'
-                                      ? '#86efac'
-                                      : todayStatus === 'ABSENT'
-                                      ? '#fca5a5'
-                                      : todayStatus === 'HALF_DAY'
-                                      ? '#fde047'
-                                      : '#d8b4fe'
-                                  }`,
-                                }}
-                              >
-                                <i className="bi bi-circle-fill" style={{ fontSize: '5px' }}></i>
-                                {todayStatus === 'HALF_DAY'
-                                  ? 'Half Day'
-                                  : todayStatus === 'PRESENT'
-                                  ? 'Present'
-                                  : todayStatus === 'ABSENT'
-                                  ? 'Absent'
-                                  : 'Leave'}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })()}
+                      <div className="staff-management-name-wrap">
+                        <div className="staff-management-staff-name">{staff.name}</div>
+                        {todayStatus && (
+                          <span
+                            className={`staff-today-pill ${statusClass}`}
+                            style={{
+                              backgroundColor: activeColor?.bg,
+                              color: activeColor?.color,
+                              borderColor: activeColor?.border,
+                            }}
+                          >
+                            <i className="bi bi-circle-fill" style={{ fontSize: '5px' }}></i>
+                            {todayStatus === 'HALF_DAY'
+                              ? 'Half Day'
+                              : todayStatus === 'PRESENT'
+                              ? 'Present'
+                              : todayStatus === 'ABSENT'
+                              ? 'Absent'
+                              : 'Leave'}
+                          </span>
+                        )}
+                      </div>
                       <div className="staff-management-staff-contact">
                         <i className="bi bi-telephone me-1"></i>
                         {staff.phone || 'No phone'}
+                      </div>
+                      <div className="staff-management-staff-address">
+                        <i className="bi bi-geo-alt me-1"></i>
+                        <span className="staff-address-text">{staff.address || 'No address'}</span>
                       </div>
                       <div className="staff-management-staff-lastpaid">
                         <i className="bi bi-calendar-event me-1"></i>
                         Salary from {formatRelativeTime(getSalaryStartDate(staff))}
                       </div>
-                      {/* Note removed from list view as requested */}
                     </div>
                   </div>
 
-                  {/* Middle Group: Attendance & Financials together in the middle with equal gap on left and right */}
-                  <div className="staff-management-middle-group">
-                    {canViewAttendance && (
-                      <div
-                        className="staff-management-middle-actions"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {(() => {
-                          const todayStatus = getTodayStatusForStaff(staff.id);
-                          const statusKey = todayStatus?.toUpperCase() || '';
-                          const statusClass = statusKey
-                            ? `status-${statusKey.toLowerCase()}`
-                            : 'status-none';
+                  {/* Right Column: Parallel stacked boxes matching Inventory List (Salary Amount, Due/Advance Amount, Attendance) */}
+                  <div className="staff-item-right">
+                    <div className="staff-metrics-group">
+                      <div className="staff-metric-box salary-box">
+                        <span className="staff-metric-label">{salaryLabel}</span>
+                        <span className="staff-metric-value salary">
+                          {formatCurrency(primarySalary?.amount || 0)}
+                        </span>
+                      </div>
 
-                          const statusColors: Record<string, { bg: string; color: string; border: string }> = {
-                            PRESENT: { bg: '#dcfce7', color: '#15803d', border: '#86efac' },
-                            ABSENT: { bg: '#fee2e2', color: '#b91c1c', border: '#fca5a5' },
-                            HALF_DAY: { bg: '#fef3c7', color: '#b45309', border: '#fde047' },
-                            LEAVE: { bg: '#f3e8ff', color: '#7e22ce', border: '#d8b4fe' },
-                          };
-                          const activeColor = statusColors[statusKey];
+                      {fin.due > 0 ? (
+                        <div className="staff-metric-box due-box">
+                          <span className="staff-metric-label">Due Amount:</span>
+                          <span className="staff-metric-value due">
+                            {formatCurrency(fin.due)}
+                          </span>
+                        </div>
+                      ) : fin.advance > 0 ? (
+                        <div className="staff-metric-box advance-box">
+                          <span className="staff-metric-label">Advance Amount:</span>
+                          <span className="staff-metric-value advance">
+                            {formatCurrency(fin.advance)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="staff-metric-box settled-box">
+                          <span className="staff-metric-label">Due / Advance:</span>
+                          <span className="staff-metric-value settled">
+                            Settled ({formatCurrency(0)})
+                          </span>
+                        </div>
+                      )}
 
-                          return canMarkAttendance ? (
+                      {canViewAttendance && (
+                        <div
+                          className={`staff-metric-box attendance-box ${statusClass}`}
+                          onClick={(e) => e.stopPropagation()}
+                          style={
+                            activeColor
+                              ? {
+                                  backgroundColor: activeColor.bg,
+                                  borderColor: activeColor.border,
+                                  color: activeColor.color,
+                                }
+                              : undefined
+                          }
+                        >
+                          <span className="staff-metric-label">Attendance:</span>
+                          {canMarkAttendance ? (
                             <select
-                              className={`staff-management-attendance-dropdown ${statusClass}`}
+                              className={`staff-metric-attendance-select ${statusClass}`}
                               value={todayStatus || ''}
                               onChange={(e) =>
                                 handleAttendanceChange(staff.id, staff.name, e.target.value)
                               }
                               title="Mark today's attendance"
                               style={{
-                                backgroundColor: activeColor ? activeColor.bg : '#f8fafc',
-                                color: activeColor ? activeColor.color : '#475569',
-                                borderColor: activeColor ? activeColor.border : '#cbd5e1',
-                                fontWeight: activeColor ? 700 : 600,
+                                color: activeColor ? activeColor.color : '#334155',
                               }}
                             >
                               <option value="" style={{ color: '#475569', backgroundColor: '#ffffff' }}>
-                                Today's Attendance
+                                Mark Today
                               </option>
                               <option value="PRESENT" style={{ color: '#15803d', backgroundColor: '#ffffff', fontWeight: 600 }}>
                                 ✓ Present
@@ -747,62 +755,15 @@ export const StaffManagement = () => {
                             </select>
                           ) : (
                             <span
-                              className={`staff-management-attendance-static ${statusClass}`}
-                              style={{
-                                backgroundColor: activeColor ? activeColor.bg : '#f1f5f9',
-                                color: activeColor ? activeColor.color : '#64748b',
-                                border: `1px solid ${activeColor ? activeColor.border : '#cbd5e1'}`,
-                                fontWeight: activeColor ? 700 : 600,
-                              }}
+                              className="staff-metric-value"
+                              style={{ color: activeColor ? activeColor.color : '#64748b' }}
                             >
-                              {todayStatus ? `✓ ${todayStatus.replace('_', ' ')}` : 'No Attendance'}
-                            </span>
-                          );
-                        })()}
-                      </div>
-                    )}
-
-                    {(() => {
-                      const fin = getStaffFinancials(staff);
-                      return (
-                        <div
-                          className="staff-management-middle-financials"
-                          onClick={() => navigate(`/staff/payment/${staff.id}`)}
-                          title="Click to view payment statement"
-                        >
-                          {fin.due > 0 ? (
-                            <span className="staff-due-badge">
-                              <i className="bi bi-clock-history"></i>
-                              Due Left: {formatCurrency(fin.due)}
-                            </span>
-                          ) : fin.advance > 0 ? (
-                            <span className="staff-advance-badge">
-                              <i className="bi bi-arrow-up-right-circle-fill"></i>
-                              Advance Given: {formatCurrency(fin.advance)}
-                            </span>
-                          ) : (
-                            <span className="staff-settled-badge">
-                              <i className="bi bi-check-circle-fill"></i>
-                              Settled ({formatCurrency(0)})
+                              {todayStatus ? todayStatus.replace('_', ' ') : 'Not Marked'}
                             </span>
                           )}
                         </div>
-                      );
-                    })()}
-                  </div>
-
-                  {/* Right: Salary Type and Amount in small box */}
-                  <div
-                    className="staff-management-salary-box"
-                    onClick={() => navigate(`/staff/payment/${staff.id}`)}
-                    title="Click to view payment statement"
-                  >
-                    <span className="staff-management-salary-type">
-                      {primarySalary?.salaryType || 'Salary'}
-                    </span>
-                    <span className="staff-management-amount">
-                      {formatCurrency(primarySalary?.amount || 0)}
-                    </span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

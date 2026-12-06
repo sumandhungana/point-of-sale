@@ -389,14 +389,7 @@ export const LoanStatement: React.FC = () => {
           <>
             {/* 1. Top Profile Header Card (Centered Editable Lender Name + Cross Button on Right) */}
             <div className="loan-top-profile-card">
-              <div className="loan-top-header-left">
-                <div className="loan-rate-chip" title="Configured monthly EMI & interest">
-                  <i className="bi bi-wallet2" />
-                  <span>
-                    EMI: <strong>{formatCurrency(loan.monthlyEmi || 0)}</strong> • {loan.interestRate}%
-                  </span>
-                </div>
-              </div>
+              <div className="loan-top-header-left" />
 
               <div className="loan-top-profile-info">
                 <div
@@ -560,6 +553,23 @@ export const LoanStatement: React.FC = () => {
                     </div>
                     <span className="loan-payment-card-subtitle">
                       {paidPercentage}% paid • Principal {formatCurrency(loan.principalAmount || 0)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="loan-payment-summary-card loan-emi-card">
+                <div className="loan-payment-card-content">
+                  <div className="loan-payment-icon loan-icon-emi">
+                    <i className="bi bi-wallet2" />
+                  </div>
+                  <div className="loan-payment-card-info">
+                    <span className="loan-payment-summary-title">Monthly EMI</span>
+                    <div className="loan-payment-summary-amount" style={{ color: '#0284c7' }}>
+                      {formatCurrency(loan.monthlyEmi || 0)}
+                    </div>
+                    <span className="loan-payment-card-subtitle">
+                      {loan.interestRate}% ({loan.interestType}) • {loan.tenureMonths}m
                     </span>
                   </div>
                 </div>

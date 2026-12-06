@@ -12,12 +12,16 @@ import {
   getRentalPayments,
   fetchRentalPaymentsApi,
   addRentalPayment,
+  updateRentalPayment,
   deleteRentalPayment,
   getRentalSummary,
+  getRentalDirection,
   RentalPaymentTransaction,
   RentalPaymentSummary,
 } from '@/features/services/rentalPaymentService';
+import { deletePayment, updatePayment } from '@/features/services/paymentService';
 import ConfirmationModal from '@/components/ConfirmationModal';
+import { TransactionDetailModal, TransactionDetailData } from '@/components/TransactionDetailModal';
 import { usePermission } from '@/core/rbac/usePermission';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import '@/styles/RentalStatement.css';
@@ -70,6 +74,11 @@ export const RentalStatement: React.FC = () => {
   // Payment Modals
   const [showGaveModal, setShowGaveModal] = useState<boolean>(false);
   const [showReceivedModal, setShowReceivedModal] = useState<boolean>(false);
+  const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null);
+
+  // Transaction Detail Popup State
+  const [selectedTransaction, setSelectedTransaction] = useState<TransactionDetailData | null>(null);
+  const [isTransactionModalOpen, setIsTransactionModalOpen] = useState<boolean>(false);
 
   // Edit Item Modal (triggered by clicking middle item name / icon)
   const [showEditModal, setShowEditModal] = useState<boolean>(false);
@@ -315,6 +324,7 @@ export const RentalStatement: React.FC = () => {
   };
 
   const handleOpenGaveModal = (prefillAmount?: number) => {
+    setEditingTransactionId(null);
     setPaymentAmount(prefillAmount !== undefined && prefillAmount > 0 ? prefillAmount.toString() : '');
     setPaymentMode('CASH');
     setPaymentDate(new Date().toISOString().substring(0, 10));
@@ -323,8 +333,9 @@ export const RentalStatement: React.FC = () => {
     setShowGaveModal(true);
   };
 
-  const handleOpenReceivedModal = () => {
-    setPaymentAmount('');
+  const handleOpenReceivedModal = (prefillAmount?: number) => {
+    setEditingTransactionId(null);
+    setPaymentAmount(prefillAmount !== undefined && prefillAmount > 0 ? prefillAmount.toString() : '');
     setPaymentMode('CASH');
     setPaymentDate(new Date().toISOString().substring(0, 10));
     setPaymentRef('');
@@ -346,43 +357,115 @@ export const RentalStatement: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      await addRentalPayment(rentalId, {
-        amount: amt,
-        paymentCategory: category,
-        paymentType: paymentMode,
-        date: paymentDate,
-        referenceNo: paymentRef,
-        remarks: paymentRemarks,
-      });
+      if (editingTransactionId) {
+        let backendPaymentType: 'CASH' | 'CARD' | 'QR' = 'CASH';
+        if (paymentMode === 'CARD') backendPaymentType = 'CARD';
+        else if (paymentMode === 'QR') backendPaymentType = 'QR';
 
-      toast.success(
-        category === 'GIVEN'
-          ? `Payment of ${formatCurrency(amt)} recorded successfully!`
-          : `Advance/Deposit of ${formatCurrency(amt)} recorded successfully!`
-      );
+        let formattedRemarks = paymentRemarks?.trim() || '';
+        if (paymentRef?.trim()) {
+          formattedRemarks = formattedRemarks
+            ? `${formattedRemarks} [Ref: ${paymentRef.trim()}]`
+            : `[Ref: ${paymentRef.trim()}]`;
+        }
 
+        if (/^\d+$/.test(editingTransactionId)) {
+          await updatePayment({
+            paymentId: Number(editingTransactionId),
+            amount: amt,
+            paymentCategory: category,
+            paymentType: backendPaymentType,
+            remarks: formattedRemarks || null,
+          });
+        }
+
+        updateRentalPayment(rentalId, editingTransactionId, {
+          amount: amt,
+          paymentCategory: category,
+          paymentType: paymentMode,
+          date: paymentDate,
+          referenceNo: paymentRef,
+          remarks: paymentRemarks,
+        });
+
+        toast.success(`Payment of ${formatCurrency(amt)} updated successfully!`);
+      } else {
+        await addRentalPayment(rentalId, {
+          amount: amt,
+          paymentCategory: category,
+          paymentType: paymentMode,
+          date: paymentDate,
+          referenceNo: paymentRef,
+          remarks: paymentRemarks,
+        });
+
+        toast.success(
+          category === 'GIVEN'
+            ? `Payment of ${formatCurrency(amt)} recorded successfully!`
+            : `Advance/Deposit of ${formatCurrency(amt)} recorded successfully!`
+        );
+      }
+
+      setEditingTransactionId(null);
       setShowGaveModal(false);
       setShowReceivedModal(false);
 
       await refreshTransactions(true);
     } catch (err) {
       console.error('Error saving payment:', err);
-      toast.error('Failed to save payment record.');
+      toast.error(editingTransactionId ? 'Failed to update payment record.' : 'Failed to save payment record.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleDeletePayment = (paymentId: string) => {
-    if (window.confirm('Are you sure you want to delete this payment transaction?')) {
-      const ok = deleteRentalPayment(rentalId, paymentId);
-      if (ok) {
-        toast.info('Payment transaction removed.');
-        void refreshTransactions();
-      } else {
-        toast.error('Failed to delete payment transaction.');
-      }
+  const handleTransactionClick = (tx: RentalPaymentTransaction) => {
+    const isReceived = tx.paymentCategory === 'RECEIVED';
+    const amountAbs = Math.abs(tx.amount || 0);
+    const categoryLabel = isReceived ? 'You Received (Advance)' : 'You Gave (Paid)';
+    const rentalName = rentalItem?.rentalItemName || `Rental #${rentalId}`;
+
+    setSelectedTransaction({
+      id: tx.id,
+      partyId: rentalId,
+      partyName: rentalName,
+      partyPhone: rentalItem?.phoneNumber,
+      partyType: 'Rental',
+      amount: amountAbs,
+      paymentCategory: tx.paymentCategory || 'GIVEN',
+      paymentType: tx.paymentType || 'CASH',
+      categoryLabel,
+      referenceNo: tx.referenceNo,
+      date: tx.date || tx.createdAt,
+      details: `${categoryLabel} (${tx.paymentType || 'CASH'}) - ${formatDate(tx.date || tx.createdAt)}`,
+      remarks: tx.remarks,
+    });
+    setIsTransactionModalOpen(true);
+  };
+
+  const handleEditFromPopup = (txn: TransactionDetailData) => {
+    const matched = payments.find((p) => String(p.id) === String(txn.id));
+    setEditingTransactionId(String(txn.id));
+    setPaymentAmount(String(Math.abs(matched?.amount ?? txn.amount ?? 0)));
+    setPaymentMode((matched?.paymentType ?? (txn.paymentType as any) ?? 'CASH') as any);
+    setPaymentDate(toInputDate(matched?.date || matched?.createdAt || txn.date) || new Date().toISOString().substring(0, 10));
+    setPaymentRef(matched?.referenceNo ?? txn.referenceNo ?? '');
+    setPaymentRemarks(matched?.remarks ?? txn.remarks ?? '');
+
+    if ((matched?.paymentCategory ?? txn.paymentCategory) === 'RECEIVED') {
+      setShowReceivedModal(true);
+    } else {
+      setShowGaveModal(true);
     }
+  };
+
+  const handleDeleteFromPopup = async (txn: TransactionDetailData) => {
+    const idStr = String(txn.id);
+    if (/^\d+$/.test(idStr)) {
+      await deletePayment(Number(idStr));
+    }
+    deleteRentalPayment(rentalId, idStr);
+    await refreshTransactions(true);
   };
 
   const handleCall = () => {
@@ -423,6 +506,8 @@ export const RentalStatement: React.FC = () => {
       ? Math.min(100, Math.round((summary.netPaid / summary.totalRentalAmount) * 100))
       : 0;
 
+  const rentalDirection = getRentalDirection(rentalItem?.remarks, payments);
+
   const getPaymentModeIcon = (mode?: string) => {
     const m = (mode || '').toUpperCase();
     if (m === 'QR') return 'bi-qr-code';
@@ -459,15 +544,7 @@ export const RentalStatement: React.FC = () => {
           <>
             {/* 1. Top Profile Card (Centered Editable Item Name & Phone like Staff Payment, Cross button on Right) */}
             <div className="rental-top-profile-card">
-              <div className="rental-top-header-left">
-                <div className="rental-rate-chip" title="Configured rental amount">
-                  <i className="bi bi-wallet2" />
-                  <span>
-                    {rentalItem.rentalPeriod || 'Rental'}:{' '}
-                    <strong>{formatCurrency(rentalItem.rentalAmount || 0)}</strong>
-                  </span>
-                </div>
-              </div>
+              <div className="rental-top-header-left" />
 
               <div className="rental-top-profile-info">
                 <div
@@ -602,6 +679,25 @@ export const RentalStatement: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              <div className="rental-payment-summary-card rental-rate-card">
+                <div className="rental-payment-card-content">
+                  <div className="rental-payment-icon rental-icon-rate">
+                    <i className="bi bi-wallet2" />
+                  </div>
+                  <div className="rental-payment-card-info">
+                    <span className="rental-payment-summary-title">
+                      {rentalItem.rentalPeriod || 'Monthly'}
+                    </span>
+                    <div className="rental-payment-summary-amount" style={{ color: '#0284c7' }}>
+                      {formatCurrency(rentalItem.rentalAmount || 0)}
+                    </div>
+                    <span className="rental-payment-card-subtitle">
+                      Configured rental rate
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* 3. Rental Payment Transactions List (Card Layout Matching Staff Payment) */}
@@ -675,7 +771,20 @@ export const RentalStatement: React.FC = () => {
                       .join(' • ');
 
                     return (
-                      <div key={tx.id} className="rental-payment-history-item">
+                      <div
+                        key={tx.id}
+                        className="rental-payment-history-item"
+                        onClick={() => handleTransactionClick(tx)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleTransactionClick(tx);
+                          }
+                        }}
+                        title="Click to view, edit, delete, share, or print transaction"
+                      >
                         <div className="rental-payment-history-details">
                           <div className="rental-payment-history-top-row">
                             <span
@@ -690,14 +799,6 @@ export const RentalStatement: React.FC = () => {
                               <div className="rental-payment-history-total">
                                 {formatCurrency(Math.abs(tx.amount || 0))}
                               </div>
-                              <button
-                                type="button"
-                                className="rental-tx-delete-btn"
-                                onClick={() => handleDeletePayment(tx.id)}
-                                title="Delete Payment"
-                              >
-                                <i className="bi bi-trash" />
-                              </button>
                             </div>
                           </div>
 
@@ -742,27 +843,22 @@ export const RentalStatement: React.FC = () => {
         )}
       </main>
 
-      {/* Sticky Bottom Action Buttons */}
+      {/* Sticky Bottom-Right Add Payment Button (matching Staff Payment) */}
       {canPayRental && rentalItem && (
-        <div className="rental-sticky-actions-bar">
-          <button
-            type="button"
-            className="rental-sticky-btn gave"
-            onClick={() => handleOpenGaveModal(summary.remainingBalance)}
-          >
-            <i className="bi bi-arrow-up-circle" />
-            <span>You Gave</span>
-          </button>
-
-          <button
-            type="button"
-            className="rental-sticky-btn received"
-            onClick={handleOpenReceivedModal}
-          >
-            <i className="bi bi-arrow-down-circle" />
-            <span>You Received</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="rental-sticky-add-button"
+          onClick={() =>
+            rentalDirection === 'IN'
+              ? handleOpenGaveModal(summary.remainingBalance)
+              : handleOpenReceivedModal(summary.remainingBalance)
+          }
+          aria-label="Add Payment"
+          title="Add Payment"
+        >
+          <i className="bi bi-plus-lg" />
+          <span>Add Payment</span>
+        </button>
       )}
 
       {/* Modal: Edit / View Rental Item (Clicking Middle Name/Icon) */}
@@ -962,8 +1058,8 @@ export const RentalStatement: React.FC = () => {
           <div className="rental-popup-card" onClick={(e) => e.stopPropagation()}>
             <div className="rental-popup-header gave">
               <h3>
-                <i className="bi bi-arrow-up-circle" />
-                Pay for Rental (You Gave)
+                <i className={editingTransactionId ? 'bi bi-pencil-square' : 'bi bi-arrow-up-circle'} />
+                {editingTransactionId ? 'Edit Payment (You Gave)' : 'Pay for Rental (You Gave)'}
               </h3>
               <button
                 type="button"
@@ -1079,7 +1175,7 @@ export const RentalStatement: React.FC = () => {
                 onClick={() => void handleSavePayment('GIVEN')}
               >
                 <i className="bi bi-check-circle" />
-                {isSubmitting ? 'Saving...' : 'Record Payment'}
+                {isSubmitting ? 'Saving...' : editingTransactionId ? 'Update Payment' : 'Record Payment'}
               </button>
             </div>
           </div>
@@ -1092,8 +1188,8 @@ export const RentalStatement: React.FC = () => {
           <div className="rental-popup-card" onClick={(e) => e.stopPropagation()}>
             <div className="rental-popup-header received">
               <h3>
-                <i className="bi bi-arrow-down-circle" />
-                Receive Payment / Advance (You Received)
+                <i className={editingTransactionId ? 'bi bi-pencil-square' : 'bi bi-arrow-down-circle'} />
+                {editingTransactionId ? 'Edit Received Payment' : 'Receive Payment / Advance (You Received)'}
               </h3>
               <button
                 type="button"
@@ -1187,12 +1283,24 @@ export const RentalStatement: React.FC = () => {
                 onClick={() => void handleSavePayment('RECEIVED')}
               >
                 <i className="bi bi-check-circle" />
-                {isSubmitting ? 'Saving...' : 'Record Received'}
+                {isSubmitting ? 'Saving...' : editingTransactionId ? 'Update Received' : 'Record Received'}
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Transaction Detail Popup Modal */}
+      <TransactionDetailModal
+        isOpen={isTransactionModalOpen}
+        onClose={() => {
+          setIsTransactionModalOpen(false);
+          setSelectedTransaction(null);
+        }}
+        transaction={selectedTransaction}
+        onDelete={handleDeleteFromPopup}
+        onEdit={canPayRental ? handleEditFromPopup : undefined}
+      />
 
       <ConfirmationModal
         isOpen={showDeleteConfirm}

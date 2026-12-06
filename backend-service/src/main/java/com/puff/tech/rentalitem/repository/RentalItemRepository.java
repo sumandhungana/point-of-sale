@@ -8,7 +8,6 @@ import reactor.core.publisher.Mono;
 
 @R2dbcRepository(dialect = Dialect.POSTGRES)
 public interface RentalItemRepository extends ReactorCrudRepository<RentalItemEntity, Long> {
-    Flux<RentalItemEntity> findAllOrderByCreatedAtDesc();
-
+    Flux<RentalItemEntity> findAllByMemberIdOrderByCreatedAtDesc(Long memberId);
     Mono<RentalItemEntity> findByIdAndMemberId(Long id, Long memberId);
 }

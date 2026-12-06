@@ -322,6 +322,7 @@ LISTEN 0      200        127.0.0.1:5432      0.0.0.0:*    users:(("postgres",pid
 LISTEN 0      200            [::1]:5432         [::]:*    users:(("postgres",pid=381539,fd=6))
 
 Frontend restart
+ npm run build
 
 -- deployment process for existing setup
 scp -r dist baithak@160.22.164.212:~/repository/frontend-dist

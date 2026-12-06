@@ -14,7 +14,7 @@
 .rental-statement-main {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 80px 24px 105px 24px;
+  padding: 76px 24px 92px 24px;
   width: 100%;
   box-sizing: border-box;
   min-height: 100vh;
@@ -54,15 +54,15 @@
    ===================================================================== */
 .rental-top-profile-card {
   background: #ffffff;
-  border-radius: 14px;
-  padding: 16px 20px;
+  border-radius: 12px;
+  padding: 10px 18px;
   box-shadow: 0 2px 10px rgba(2, 24, 97, 0.05);
   border: 1px solid #e6ebf2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 10px;
   flex-wrap: wrap;
   box-sizing: border-box;
 }
@@ -104,7 +104,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 4px;
   flex: 0 1 auto;
   text-align: center;
   min-width: 0;
@@ -112,17 +112,17 @@
 }
 
 .rental-top-avatar-wrapper {
-  width: 52px;
-  height: 52px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: linear-gradient(135deg, #255dce 0%, #021861 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.25rem;
+  font-size: 1rem;
   border: 2px solid #dbeafe;
-  box-shadow: 0 4px 12px rgba(37, 93, 206, 0.16);
+  box-shadow: 0 3px 10px rgba(37, 93, 206, 0.16);
   cursor: pointer;
   flex-shrink: 0;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -138,23 +138,23 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .rental-top-name {
   margin: 0;
-  font-size: 1.18rem;
+  font-size: 1.04rem;
   font-weight: 700;
   color: #021861;
-  line-height: 1.2;
+  line-height: 1.18;
   word-break: break-word;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
-  padding: 2px 10px;
+  padding: 2px 8px;
   border-radius: 8px;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
@@ -166,7 +166,7 @@
 
 .rental-edit-name-icon {
   color: #64748b;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   opacity: 0.8;
   transition: color 0.15s ease, opacity 0.15s ease;
 }
@@ -181,8 +181,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  font-size: 0.82rem;
+  gap: 6px;
+  font-size: 0.76rem;
   font-weight: 500;
   color: #64748b;
 }
@@ -262,24 +262,24 @@
 }
 
 /* =====================================================================
-   2. Compact 3 Summary Boxes (Due Amount / Paid Amount / Total Rental)
+   2. Compact 4 Summary Boxes (Due Amount / Paid Amount / Total Rental / Rate)
    ===================================================================== */
 .rental-payment-three-boxes {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 14px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .rental-payment-summary-card {
   position: relative;
-  min-height: 82px;
-  padding: 12px 15px;
+  min-height: 60px;
+  padding: 9px 12px;
   background: #ffffff;
   border: 1px solid #e6ebf2;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px rgba(2, 24, 97, 0.04);
+  border-radius: 10px;
+  box-shadow: 0 2px 6px rgba(2, 24, 97, 0.04);
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -307,6 +307,10 @@
   background: linear-gradient(90deg, #3b82f6, #255dce);
 }
 
+.rental-rate-card::before {
+  background: linear-gradient(90deg, #0ea5e9, #0284c7);
+}
+
 .rental-payment-summary-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(2, 24, 97, 0.08);
@@ -317,18 +321,18 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .rental-payment-icon {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.1rem;
+  font-size: 0.98rem;
   flex-shrink: 0;
 }
 
@@ -350,6 +354,12 @@
   border: 1px solid #bfdbfe;
 }
 
+.rental-icon-rate {
+  color: #0284c7;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
 .rental-payment-card-info {
   min-width: 0;
   flex: 1;
@@ -360,18 +370,18 @@
 
 .rental-payment-summary-title {
   display: block;
-  margin: 0 0 3px;
-  font-size: 0.72rem;
+  margin: 0 0 1px;
+  font-size: 0.67rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.45px;
-  line-height: 1.2;
+  letter-spacing: 0.4px;
+  line-height: 1.15;
   color: #64748b;
 }
 
 .rental-payment-summary-amount {
-  font-size: 1.3rem;
-  line-height: 1.18;
+  font-size: 1.12rem;
+  line-height: 1.15;
   font-weight: 800;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -381,9 +391,9 @@
 
 .rental-payment-card-subtitle {
   display: block;
-  margin-top: 3px;
-  font-size: 0.71rem;
-  line-height: 1.3;
+  margin-top: 2px;
+  font-size: 0.67rem;
+  line-height: 1.25;
   color: #64748b;
   white-space: nowrap;
   overflow: hidden;
@@ -394,11 +404,11 @@
    3. Rental Transactions Card & List (StaffPayment-style rows)
    ===================================================================== */
 .rental-payment-history-card {
-  padding: 18px 20px;
+  padding: 12px 16px;
   background: #ffffff;
   border: 1px solid #e6ebf2;
-  border-radius: 14px;
-  box-shadow: 0 2px 10px rgba(2, 24, 97, 0.05);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(2, 24, 97, 0.05);
   position: relative;
   overflow: hidden;
 }
@@ -408,9 +418,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 12px;
-  margin-bottom: 14px;
+  gap: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
   border-bottom: 1px solid #f1f5f9;
   position: relative;
 }
@@ -500,14 +510,14 @@
 .rental-payment-history-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .rental-payment-empty-state {
-  padding: 32px 16px;
+  padding: 24px 14px;
   text-align: center;
   color: #64748b;
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   background: #f8fafc;
   border-radius: 10px;
   border: 1px dashed #cbd5e1;
@@ -518,26 +528,27 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 12px 16px;
+  gap: 10px;
+  padding: 9px 12px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border-radius: 9px;
+  cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .rental-payment-history-item:hover {
-  border-color: #93c5fd;
+  border-color: #255DCE;
   background: #fafcff;
   transform: translateY(-1px);
-  box-shadow: 0 5px 15px rgba(2, 24, 97, 0.06);
+  box-shadow: 0 5px 15px rgba(2, 24, 97, 0.08);
 }
 
 .rental-payment-history-details {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
   min-width: 0;
 }
 
@@ -546,7 +557,7 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   gap: 8px;
 }
 
@@ -668,59 +679,42 @@
 }
 
 /* =====================================================================
-   4. Sticky Bottom Action Buttons (Matching Customer Payment: Left = Gave, Right = Received)
+   4. Sticky Bottom-Right Add Payment Button (Matching Staff Payment)
    ===================================================================== */
-.rental-sticky-actions-bar {
+.rental-sticky-add-button {
   position: fixed;
-  bottom: 24px;
-  left: 280px;
-  right: 0;
+  bottom: 26px;
+  right: 26px;
   z-index: 999;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 24px;
-  box-sizing: border-box;
-  pointer-events: none;
-}
-
-.rental-sticky-btn {
+  background: linear-gradient(135deg, #255DCE 0%, #021861 100%);
+  color: #ffffff;
+  border: none;
+  padding: 12px 22px;
+  border-radius: 50px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  box-shadow: 0 8px 24px rgba(2, 24, 97, 0.32);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
-  padding: 12px 24px;
-  border-radius: 50px;
-  border: none;
-  font-size: 14px;
-  font-weight: 700;
-  color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  white-space: nowrap;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: auto;
 }
 
-.rental-sticky-btn.gave {
-  background: linear-gradient(135deg, #de1110 0%, #991b1b 100%);
-  box-shadow: 0 6px 20px rgba(222, 17, 16, 0.35);
+.rental-sticky-add-button i {
+  font-size: 1.05rem;
 }
 
-.rental-sticky-btn.gave:hover {
-  background: linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px rgba(222, 17, 16, 0.45);
+.rental-sticky-add-button:hover {
+  background: linear-gradient(135deg, #1f4cb0 0%, #011043 100%);
+  box-shadow: 0 12px 28px rgba(2, 24, 97, 0.45);
+  transform: translateY(-2px) scale(1.02);
+  color: #ffffff;
 }
 
-.rental-sticky-btn.received {
-  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
-  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.35);
-}
-
-.rental-sticky-btn.received:hover {
-  background: linear-gradient(135deg, #059669 0%, #065f46 100%);
-  transform: translateY(-2px);
-  box-shadow: 0 10px 25px rgba(16, 185, 129, 0.45);
+.rental-sticky-add-button:active {
+  transform: translateY(0) scale(0.98);
 }
 
 /* =====================================================================
@@ -998,75 +992,71 @@
 /* =====================================================================
    6. Responsive Breakpoints (All Browsers & Viewports)
    ===================================================================== */
+@media (max-width: 1180px) {
+  .rental-payment-three-boxes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1100px) {
   .rental-statement-main {
-    padding: 76px 18px 98px 18px;
-  }
-
-  .rental-sticky-actions-bar {
-    left: 260px;
+    padding: 70px 18px 90px 18px;
   }
 
   .rental-top-profile-card {
-    justify-content: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 10px;
   }
 
   .rental-top-header-left {
-    flex: 0 0 auto;
-    order: 2;
+    display: none;
   }
 
   .rental-top-profile-info {
-    flex: 1 1 100%;
-    order: 1;
-    padding-bottom: 6px;
-    border-bottom: 1px solid #f1f5f9;
+    flex: 1 1 auto;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .rental-top-details {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .rental-top-meta-row {
+    justify-content: flex-start;
   }
 
   .rental-top-header-right {
     flex: 0 0 auto;
-    order: 3;
-    justify-content: center;
+    justify-content: flex-end;
     flex-wrap: wrap;
-  }
-}
-
-@media (max-width: 1024px) {
-  .rental-payment-three-boxes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .rental-payment-summary-card:last-child {
-    grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 768px) {
   .rental-statement-main {
-    padding: 70px 12px 92px 12px;
+    padding: 66px 12px 86px 12px;
   }
 
   .rental-top-profile-card {
-    padding: 14px 12px;
+    padding: 10px 12px;
     justify-content: space-between;
   }
 
-  .rental-top-header-left {
-    order: 1;
-  }
-
-  .rental-top-header-right {
-    order: 2;
-  }
-
   .rental-top-profile-info {
-    order: 3;
-    width: 100%;
-    padding-top: 8px;
-    padding-bottom: 0;
-    border-top: 1px solid #f1f5f9;
-    border-bottom: none;
+    flex: 1 1 auto;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .rental-top-details {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .rental-top-meta-row {
+    justify-content: flex-start;
   }
 
   .rental-payment-three-boxes {
@@ -1075,24 +1065,24 @@
   }
 
   .rental-payment-summary-card {
-    padding: 10px 11px;
-    min-height: 74px;
+    padding: 9px 10px;
+    min-height: 58px;
   }
 
   .rental-payment-icon {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    font-size: 0.95rem;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    font-size: 0.9rem;
   }
 
   .rental-payment-summary-amount {
-    font-size: 1.02rem;
+    font-size: 0.98rem;
   }
 
   .rental-payment-summary-title,
   .rental-payment-card-subtitle {
-    font-size: 0.66rem;
+    font-size: 0.64rem;
   }
 
   .rental-transactions-filters {
@@ -1132,16 +1122,10 @@
     min-height: 28px !important;
   }
 
-  .rental-sticky-actions-bar {
-    left: 0;
-    right: 0;
-    bottom: 16px;
-    padding: 0 16px;
-    justify-content: space-between;
-  }
-
-  .rental-sticky-btn {
-    padding: 10px 16px;
+  .rental-sticky-add-button {
+    bottom: 18px;
+    right: 18px;
+    padding: 11px 18px;
     font-size: 13px;
   }
 }
@@ -1194,7 +1178,7 @@
   .rental-top-header-right,
   .rental-transactions-filters,
   .rental-tx-delete-btn,
-  .rental-sticky-actions-bar {
+  .rental-sticky-add-button {
     display: none !important;
   }
 

@@ -1,959 +1,838 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { Sidebar } from '@/components/Sidebar';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { addRental } from '@/features/services/rentalItemService';
-import { addRentalPayment } from '@/features/services/rentalPaymentService';
-import { usePermission } from '@/core/rbac/usePermission';
+import { Sidebar } from '@/components/Sidebar';
+import { addRental } from '../../services/rentalItemService';
+import { addRentalPayment } from '../../services/rentalPaymentService';
 import { useAppSettings } from '@/context/AppSettingsContext';
-import '@/styles/AddRentalItem.css';
+import { usePermission } from '@/core/rbac/usePermission';
+import '../../../styles/AddRentalItem.css';
+
+type RentalDirection = 'OUT' | 'IN';
+type RentalPeriod = 'Daily' | 'Weekly' | 'Monthly' | 'Hourly';
+type RentalPaymentType = 'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE';
+
+const getTodayISO = (): string => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const getOffsetDateISO = (days: number): string => {
+    const target = new Date();
+    target.setDate(target.getDate() + days);
+    const year = target.getFullYear();
+    const month = String(target.getMonth() + 1).padStart(2, '0');
+    const day = String(target.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const formatDisplayDate = (isoDate: string): string => {
+    if (!isoDate) return '—';
+    const parsed = new Date(`${isoDate}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return isoDate;
+    return parsed.toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    });
+};
 
 export const AddRentalItem: React.FC = () => {
-  const navigate = useNavigate();
-  const { formatCurrency, settings } = useAppSettings();
-  const currencySymbol = settings.currency || 'Rs. ';
-  const { hasPermission } = usePermission();
-  const canAddRental = hasPermission('rental:add') || hasPermission('rental:create');
+    const navigate = useNavigate();
+    const { formatCurrency, settings } = useAppSettings();
+    const { hasPermission } = usePermission();
 
-  const [loading, setLoading] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+    const canAddRental = hasPermission('rental:add') || hasPermission('rental:create');
+    const currencyPrefix = settings.currency || 'Rs.';
 
-  // Helper to format Date to date string (YYYY-MM-DD)
-  const formatDate = (date: Date): string => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const y = date.getFullYear();
-    const m = pad(date.getMonth() + 1);
-    const d = pad(date.getDate());
-    return `${y}-${m}-${d}`;
-  };
+    // Core form state
+    const [rentalDirection, setRentalDirection] = useState<RentalDirection>('OUT');
+    const [rentalItemName, setRentalItemName] = useState('');
+    const [phoneNumber, setPhoneNumber] = useState('');
+    const [address, setAddress] = useState('');
+    const [rentalPeriod, setRentalPeriod] = useState<RentalPeriod>('Daily');
+    const [startDate, setStartDate] = useState<string>(getTodayISO);
+    const [hasEndDate, setHasEndDate] = useState<boolean>(true);
+    const [endDate, setEndDate] = useState<string>(() => getOffsetDateISO(7));
 
-  // Default dates: Start today, End 7 days from today
-  const now = new Date();
-  const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    // Amount & advance state
+    const [rentalAmount, setRentalAmount] = useState<string>('');
+    const [recordAdvance, setRecordAdvance] = useState<boolean>(false);
+    const [advanceAmount, setAdvanceAmount] = useState<string>('');
+    const [advancePaymentType, setAdvancePaymentType] = useState<RentalPaymentType>('CASH');
+    const [remarks, setRemarks] = useState('');
 
-  // Core Form State
-  const [formData, setFormData] = useState({
-    rentalItemName: '',
-    phoneNumber: '',
-    address: '',
-    rentalAmount: '',
-    rentalPeriod: 'Daily',
-    startDate: formatDate(now),
-    endDate: formatDate(sevenDaysLater),
-    remarks: '',
-  });
+    // UI submission state
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [errorMsg, setErrorMsg] = useState('');
+    const [successMsg, setSuccessMsg] = useState('');
 
-  // Rental Direction: 'OUT' (I am renting out to customer) or 'IN' (I am renting in from owner/vendor)
-  type RentalDirection = 'OUT' | 'IN';
-  const [rentalDirection, setRentalDirection] = useState<RentalDirection>('OUT');
-
-  // Pricing Mode: 'TOTAL' (enter full rental amount directly) or 'RATE' (rate per unit * duration)
-  const [pricingMode, setPricingMode] = useState<'TOTAL' | 'RATE'>('TOTAL');
-  const [unitRate, setUnitRate] = useState<string>('');
-
-  // Advance Payment / Security Deposit at creation
-  const [recordAdvance, setRecordAdvance] = useState<boolean>(false);
-  const [advanceCategory, setAdvanceCategory] = useState<'RECEIVED' | 'GIVEN'>('RECEIVED');
-  const [advanceAmount, setAdvanceAmount] = useState<string>('');
-  const [advancePaymentType, setAdvancePaymentType] = useState<'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE'>('CASH');
-  const [advanceRef, setAdvanceRef] = useState<string>('');
-  const [advanceRemarks, setAdvanceRemarks] = useState<string>('');
-
-  // --------------------------------------------------------------------------
-  // Duration & Timeline Analysis
-  // --------------------------------------------------------------------------
-  const durationAnalysis = useMemo(() => {
-    if (!formData.startDate || !formData.endDate) {
-      return { isValid: false, totalDays: 0, label: 'Select dates', breakdown: '' };
-    }
-
-    const start = new Date(formData.startDate + 'T00:00:00');
-    const end = new Date(formData.endDate + 'T00:00:00');
-
-    if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-      return { isValid: false, totalDays: 0, label: 'Invalid dates', breakdown: '' };
-    }
-
-    const diffMs = end.getTime() - start.getTime();
-    if (diffMs < 0) {
-      return {
-        isValid: false,
-        totalDays: 0,
-        label: 'Return date cannot be before Start date',
-        breakdown: '0 days',
-      };
-    }
-
-    const diffDaysRaw = Math.round(diffMs / (1000 * 60 * 60 * 24));
-    const totalDays = Math.max(1, diffDaysRaw === 0 ? 1 : diffDaysRaw);
-    const totalWeeks = (totalDays / 7).toFixed(1);
-    const totalMonths = (totalDays / 30).toFixed(1);
-
-    let label = `${totalDays} Day${totalDays > 1 ? 's' : ''}`;
-    if (diffDaysRaw === 0) {
-      label = '1 Day (Same Day)';
-    } else if (totalDays === 7) {
-      label = '1 Week (7 Days)';
-    } else if (totalDays > 7 && totalDays % 7 === 0) {
-      label = `${totalDays / 7} Weeks (${totalDays} Days)`;
-    } else if (totalDays === 30) {
-      label = '1 Month (30 Days)';
-    } else if (totalDays > 30) {
-      label = `${totalMonths} Months (${totalDays} Days)`;
-    } else if (totalDays > 7) {
-      label = `${totalDays} Days (~${totalWeeks} wks)`;
-    }
-
-    return {
-      isValid: true,
-      totalDays,
-      totalWeeks: parseFloat(totalWeeks),
-      totalMonths: parseFloat(totalMonths),
-      label,
-      breakdown: `${totalDays} Day${totalDays > 1 ? 's' : ''}`,
-    };
-  }, [formData.startDate, formData.endDate]);
-
-  // --------------------------------------------------------------------------
-  // Auto-recalculate rental amount if PricingMode is RATE
-  // --------------------------------------------------------------------------
-  useEffect(() => {
-    if (pricingMode === 'RATE' && durationAnalysis.isValid) {
-      const rate = parseFloat(unitRate);
-      if (!isNaN(rate) && rate > 0) {
-        let calculated = 0;
-        if (formData.rentalPeriod === 'Daily') {
-          calculated = rate * durationAnalysis.totalDays;
-        } else if (formData.rentalPeriod === 'Weekly') {
-          calculated = Math.round(rate * (durationAnalysis.totalDays / 7));
-        } else if (formData.rentalPeriod === 'Monthly') {
-          calculated = Math.round(rate * (durationAnalysis.totalDays / 30));
-        } else {
-          calculated = rate * durationAnalysis.totalDays;
+    useEffect(() => {
+        if (errorMsg || successMsg) {
+            const timer = window.setTimeout(() => {
+                setErrorMsg('');
+                setSuccessMsg('');
+            }, 5000);
+            return () => window.clearTimeout(timer);
         }
-        setFormData((prev) => ({ ...prev, rentalAmount: String(calculated) }));
-      }
-    }
-  }, [pricingMode, unitRate, formData.rentalPeriod, durationAnalysis.totalDays, durationAnalysis.isValid]);
+        return undefined;
+    }, [errorMsg, successMsg]);
 
-  // When switching from TOTAL to RATE, prefill unitRate based on current total / duration
-  const handlePricingModeToggle = (mode: 'TOTAL' | 'RATE') => {
-    setPricingMode(mode);
-    if (mode === 'RATE') {
-      const total = parseFloat(formData.rentalAmount);
-      if (!isNaN(total) && total > 0 && durationAnalysis.totalDays > 0) {
-        if (formData.rentalPeriod === 'Daily') {
-          setUnitRate(String(Math.round(total / durationAnalysis.totalDays)));
-        } else if (formData.rentalPeriod === 'Weekly') {
-          setUnitRate(String(Math.round(total / (durationAnalysis.totalDays / 7))));
-        } else if (formData.rentalPeriod === 'Monthly') {
-          setUnitRate(String(Math.round(total / (durationAnalysis.totalDays / 30))));
-        } else {
-          setUnitRate(String(Math.round(total / durationAnalysis.totalDays)));
+    // Duration calculation & status derived from startDate and optional endDate
+    const durationAnalysis = useMemo(() => {
+        if (!startDate) {
+            return {
+                isValid: false,
+                totalDays: 0,
+                label: 'Select start date',
+                status: 'Draft' as const,
+            };
         }
-      }
-    }
-  };
 
-  // --------------------------------------------------------------------------
-  // Quick Duration Extension Preset Buttons
-  // --------------------------------------------------------------------------
-  const applyDurationPreset = (daysToAdd: number) => {
-    const start = new Date(formData.startDate + 'T00:00:00');
-    const baseTime = isNaN(start.getTime()) ? new Date() : start;
-    const newEnd = new Date(baseTime.getTime() + daysToAdd * 24 * 60 * 60 * 1000);
-    setFormData((prev) => ({
-      ...prev,
-      endDate: formatDate(newEnd),
-    }));
-  };
+        const start = new Date(`${startDate}T00:00:00`);
+        if (Number.isNaN(start.getTime())) {
+            return {
+                isValid: false,
+                totalDays: 0,
+                label: 'Invalid start date',
+                status: 'Invalid' as const,
+            };
+        }
 
-  // Input Change Handler
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
-  ) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
+        const today = new Date(`${getTodayISO()}T00:00:00`);
 
-  // --------------------------------------------------------------------------
-  // Live Financial Breakdown Analysis
-  // --------------------------------------------------------------------------
-  const financialSummary = useMemo(() => {
-    const total = parseFloat(formData.rentalAmount) || 0;
-    const advance = recordAdvance ? parseFloat(advanceAmount) || 0 : 0;
-    const remainingDue = Math.max(0, total - advance);
+        if (!hasEndDate) {
+            const status = start > today ? ('Scheduled' as const) : ('Active (Open)' as const);
+            return {
+                isValid: true,
+                totalDays: 0,
+                label: 'Open-ended',
+                status,
+            };
+        }
 
-    let effectiveDailyRate = 0;
-    if (durationAnalysis.isValid && durationAnalysis.totalDays > 0 && total > 0) {
-      effectiveDailyRate = Math.round(total / durationAnalysis.totalDays);
-    }
+        if (!endDate) {
+            return {
+                isValid: false,
+                totalDays: 0,
+                label: 'Select end date',
+                status: 'Draft' as const,
+            };
+        }
 
-    return {
-      total,
-      advance,
-      remainingDue,
-      effectiveDailyRate,
-      isFullyPaid: total > 0 && advance >= total,
+        const end = new Date(`${endDate}T00:00:00`);
+        if (Number.isNaN(end.getTime()) || end < start) {
+            return {
+                isValid: false,
+                totalDays: 0,
+                label: 'Invalid range',
+                status: 'Invalid' as const,
+            };
+        }
+
+        const diffMs = end.getTime() - start.getTime();
+        const totalDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)) + 1);
+
+        let label = `${totalDays} ${totalDays === 1 ? 'Day' : 'Days'}`;
+        if (rentalPeriod === 'Weekly') {
+            const units = Math.max(1, Math.ceil(totalDays / 7));
+            label = `${units} ${units === 1 ? 'Week' : 'Weeks'} (${totalDays}d)`;
+        } else if (rentalPeriod === 'Monthly') {
+            const units = Math.max(1, Math.ceil(totalDays / 30));
+            label = `${units} ${units === 1 ? 'Month' : 'Months'} (${totalDays}d)`;
+        } else if (rentalPeriod === 'Hourly') {
+            label = `${totalDays * 24} Hrs (${totalDays}d)`;
+        }
+
+        let status: 'Active Rental' | 'Scheduled' | 'Completed' = 'Active Rental';
+        if (start > today) {
+            status = 'Scheduled';
+        } else if (end < today) {
+            status = 'Completed';
+        }
+
+        return {
+            isValid: true,
+            totalDays,
+            label,
+            status,
+        };
+    }, [startDate, endDate, hasEndDate, rentalPeriod]);
+
+    const calculatedTotalAmount = useMemo(() => {
+        const val = parseFloat(rentalAmount);
+        return Number.isFinite(val) && val > 0 ? Number(val.toFixed(2)) : 0;
+    }, [rentalAmount]);
+
+    const parsedAdvanceAmount = useMemo(() => {
+        if (!recordAdvance) return 0;
+        const val = parseFloat(advanceAmount);
+        return Number.isFinite(val) && val > 0 ? Number(val.toFixed(2)) : 0;
+    }, [recordAdvance, advanceAmount]);
+
+    const balanceDue = useMemo(() => {
+        return Math.max(0, Number((calculatedTotalAmount - parsedAdvanceAmount).toFixed(2)));
+    }, [calculatedTotalAmount, parsedAdvanceAmount]);
+
+    const handleEndDateToggle = () => {
+        setHasEndDate((prev) => {
+            const next = !prev;
+            if (next && (!endDate || endDate < startDate)) {
+                setEndDate(startDate || getOffsetDateISO(7));
+            }
+            return next;
+        });
     };
-  }, [formData.rentalAmount, recordAdvance, advanceAmount, durationAnalysis]);
 
-  // Status computation for live preview
-  const rentalScheduleStatus = useMemo(() => {
-    const todayStr = formatDate(new Date());
-    if (formData.startDate > todayStr) return { text: 'Scheduled (Future)', class: 'status-scheduled', icon: 'bi-clock-history' };
-    if (formData.endDate < todayStr) return { text: 'Completed', class: 'status-completed', icon: 'bi-check2-circle' };
-    return { text: 'Active Rental', class: 'status-active', icon: 'bi-play-circle-fill' };
-  }, [formData.startDate, formData.endDate]);
+    const handleAdvanceToggle = () => {
+        setRecordAdvance((prev) => {
+            const next = !prev;
+            if (!next) {
+                setAdvanceAmount('');
+            }
+            return next;
+        });
+    };
 
-  // --------------------------------------------------------------------------
-  // Submit Handler
-  // --------------------------------------------------------------------------
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
+    const applyQuickDuration = (days: number) => {
+        const base = startDate || getTodayISO();
+        if (!startDate) setStartDate(base);
+        const startObj = new Date(`${base}T00:00:00`);
+        startObj.setDate(startObj.getDate() + Math.max(0, days - 1));
+        const year = startObj.getFullYear();
+        const month = String(startObj.getMonth() + 1).padStart(2, '0');
+        const day = String(startObj.getDate()).padStart(2, '0');
+        setHasEndDate(true);
+        setEndDate(`${year}-${month}-${day}`);
+    };
 
-    // Validation
-    if (!formData.rentalItemName.trim()) {
-      setError('Please provide a Rental Item Name.');
-      return;
-    }
-    if (!formData.phoneNumber.trim()) {
-      setError('Please enter a valid contact Phone Number.');
-      return;
-    }
-    const parsedAmount = parseFloat(formData.rentalAmount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setError('Rental Amount must be greater than 0.');
-      return;
-    }
-    if (!durationAnalysis.isValid) {
-      setError('Return Date must be on or after Start Date.');
-      return;
-    }
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setErrorMsg('');
+        setSuccessMsg('');
 
-    const parsedAdvance = recordAdvance ? parseFloat(advanceAmount) : 0;
-    if (recordAdvance) {
-      if (isNaN(parsedAdvance) || parsedAdvance < 0) {
-        setError('Please enter a valid Advance Payment amount.');
-        return;
-      }
-      if (parsedAdvance > parsedAmount) {
-        setError('Advance Payment cannot exceed the Total Rental Amount.');
-        return;
-      }
-    }
+        if (!canAddRental) {
+            const msg = 'You do not have permission to create rental items.';
+            setErrorMsg(msg);
+            toast.error(msg);
+            return;
+        }
 
-    setLoading(true);
+        if (!rentalItemName.trim()) {
+            setErrorMsg('Please enter the rental item name.');
+            return;
+        }
 
-    try {
-      // 1. Create Rental Item
-      const directionTag = rentalDirection === 'OUT' ? '[Rental Out: Customer]' : '[Rental In: Vendor]';
-      const finalRemarks = formData.remarks.trim()
-        ? `${directionTag} ${formData.remarks.trim()}`
-        : directionTag;
+        if (!phoneNumber.trim()) {
+            setErrorMsg('Please enter a valid phone number.');
+            return;
+        }
 
-      const response = await addRental({
-        rentalItemName: formData.rentalItemName.trim(),
-        phoneNumber: formData.phoneNumber.trim(),
-        address: formData.address.trim() || 'N/A',
-        rentalAmount: parsedAmount,
-        rentalPeriod: formData.rentalPeriod,
-        startDate: new Date(formData.startDate + 'T00:00:00').toISOString(),
-        endDate: new Date(formData.endDate + 'T23:59:59').toISOString(),
-        remarks: finalRemarks,
-      });
+        if (!durationAnalysis.isValid) {
+            setErrorMsg(
+                hasEndDate
+                    ? 'End date must be on or after the start date.'
+                    : 'Please select a valid start date.'
+            );
+            return;
+        }
 
-      const rentalItemId = response?.id;
+        if (calculatedTotalAmount <= 0) {
+            setErrorMsg('Please enter a valid rental amount greater than 0.');
+            return;
+        }
 
-      // 2. If Advance Payment was requested and created, record it to backend payments table
-      if (recordAdvance && parsedAdvance > 0 && rentalItemId) {
+        if (recordAdvance && parsedAdvanceAmount > calculatedTotalAmount) {
+            setErrorMsg('Advance amount cannot exceed the total rental amount.');
+            return;
+        }
+
+        const directionTag =
+            rentalDirection === 'OUT' ? '[Rental Out: Customer]' : '[Rental In: Vendor]';
+        const finalRemarks = remarks.trim() ? `${directionTag} ${remarks.trim()}` : directionTag;
+
+        setIsSubmitting(true);
         try {
-          const defaultRemark = rentalDirection === 'OUT'
-            ? 'Initial Advance Received from Customer'
-            : 'Initial Advance Paid to Owner/Vendor';
+            const payload = {
+                rentalItemName: rentalItemName.trim(),
+                phoneNumber: phoneNumber.trim(),
+                address: address.trim() || 'N/A',
+                rentalAmount: calculatedTotalAmount,
+                rentalPeriod,
+                startDate: new Date(`${startDate}T00:00:00`).toISOString(),
+                ...(hasEndDate && endDate
+                    ? { endDate: new Date(`${endDate}T23:59:59`).toISOString() }
+                    : {}),
+                remarks: finalRemarks,
+            };
 
-          await addRentalPayment(rentalItemId, {
-            amount: parsedAdvance,
-            paymentCategory: advanceCategory,
-            paymentType: advancePaymentType,
-            date: new Date().toISOString(),
-            referenceNo: advanceRef.trim() || undefined,
-            remarks: advanceRemarks.trim() || defaultRemark,
-          });
-          toast.success(
-            `Rental Item "${formData.rentalItemName}" created with initial advance of ${formatCurrency(parsedAdvance)}!`
-          );
-        } catch (payErr) {
-          console.warn('Advance payment recording failed:', payErr);
-          toast.warning(
-            `Rental created, but recording the initial advance payment failed. You can record it from the Statement page.`
-          );
+            const created = await addRental(payload);
+
+            if (recordAdvance && parsedAdvanceAmount > 0 && created?.id) {
+                const paymentCategory = rentalDirection === 'OUT' ? 'RECEIVED' : 'GIVEN';
+                await addRentalPayment(created.id, {
+                    amount: parsedAdvanceAmount,
+                    paymentCategory,
+                    paymentType: advancePaymentType,
+                    date: new Date().toISOString(),
+                    remarks:
+                        rentalDirection === 'OUT'
+                            ? 'Initial Advance Received from Customer'
+                            : 'Initial Advance Paid to Owner/Vendor',
+                });
+            }
+
+            const okMsg = `Rental "${created?.rentalItemName || rentalItemName.trim()}" saved successfully!`;
+            setSuccessMsg(okMsg);
+            toast.success(okMsg);
+            window.setTimeout(() => {
+                navigate('/rental-items');
+            }, 650);
+        } catch (err: unknown) {
+            const message =
+                err instanceof Error
+                    ? err.message
+                    : 'Failed to save rental item. Please verify your inputs.';
+            setErrorMsg(message);
+            toast.error(message);
+        } finally {
+            setIsSubmitting(false);
         }
-      } else {
-        toast.success(`Rental Item "${formData.rentalItemName}" created successfully!`);
-      }
+    };
 
-      navigate('/rental-items');
-    } catch (err) {
-      console.error('Error saving rental item:', err);
-      setError(err instanceof Error ? err.message : 'An error occurred while creating the rental item.');
-    } finally {
-      setLoading(false);
-    }
-  };
+    const advanceCategoryLabel = rentalDirection === 'OUT' ? 'Received' : 'Given';
 
-  return (
-      <div className="add-rental-page-container">
-        <Sidebar />
-        <div className="add-rental-page-main">
-          
-          {/* Top Breadcrumb & Actions Bar */}
-          <div className="add-rental-top-bar">
-            <div className="add-rental-breadcrumb">
-              <span className="breadcrumb-link" onClick={() => navigate('/rental-items')}>
-                <i className="bi bi-box-seam me-1"></i> Rental Items
-              </span>
-              <i className="bi bi-chevron-right breadcrumb-separator"></i>
-              <span className="breadcrumb-current">New Rental Agreement</span>
-            </div>
-            <button
-              type="button"
-              className="add-rental-header-close-btn"
-              onClick={() => navigate('/rental-items')}
-              aria-label="Back to Rental Items"
-              title="Cancel & Back"
-            >
-              <i className="bi bi-x-lg"></i>
-            </button>
-          </div>
+    return (
+        <div className="add-rental-layout-root">
+            <Sidebar />
 
-          {/* Error Alert Banner */}
-          {error && (
-            <div className="add-rental-error-banner" role="alert">
-              <i className="bi bi-exclamation-octagon-fill me-2"></i>
-              <div>
-                <strong>Notice: </strong>
-                {error}
-              </div>
-            </div>
-          )}
-
-          {/* Main 2-Column Grid */}
-          <div className="add-rental-grid-layout">
-            
-            {/* Left Column: Comprehensive Form */}
-            <div className="add-rental-form-column">
-              <form onSubmit={handleSubmit} noValidate>
-
-                {/* Rental Direction / Nature Selector */}
-                <div className="rental-direction-card">
-                  <div className="rental-direction-header">
-                    <span className="rental-direction-label">
-                      <i className="bi bi-arrow-left-right me-2 text-primary"></i>
-                      Select Rental Transaction Type:
-                    </span>
-                    <span className="rental-direction-hint">
-                      {rentalDirection === 'OUT' ? 'You are renting out to a customer (Income)' : 'You are taking on rent from owner/vendor (Expense)'}
-                    </span>
-                  </div>
-                  <div className="rental-direction-options">
-                    <button
-                      type="button"
-                      className={`direction-option-btn ${rentalDirection === 'OUT' ? 'active-out' : ''}`}
-                      onClick={() => {
-                        setRentalDirection('OUT');
-                        setAdvanceCategory('RECEIVED');
-                      }}
-                    >
-                      <div className="direction-icon out">
-                        <i className="bi bi-box-arrow-up-right"></i>
-                      </div>
-                      <div className="direction-text">
-                        <span className="direction-title">Rental Out (To Customer)</span>
-                        <span className="direction-desc">I am renting out my item / equipment to a customer</span>
-                      </div>
-                      {rentalDirection === 'OUT' && <i className="bi bi-check-circle-fill active-check text-primary"></i>}
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`direction-option-btn ${rentalDirection === 'IN' ? 'active-in' : ''}`}
-                      onClick={() => {
-                        setRentalDirection('IN');
-                        setAdvanceCategory('GIVEN');
-                      }}
-                    >
-                      <div className="direction-icon in">
-                        <i className="bi bi-box-arrow-in-down-left"></i>
-                      </div>
-                      <div className="direction-text">
-                        <span className="direction-title">Rental In (From Vendor / Owner)</span>
-                        <span className="direction-desc">I am the customer renting an item / space from an owner</span>
-                      </div>
-                      {rentalDirection === 'IN' && <i className="bi bi-check-circle-fill active-check text-primary"></i>}
-                    </button>
-                  </div>
-                </div>
-                
-                {/* Section 1: Item & Party Details */}
-                <div className="add-rental-section-card">
-                  <div className="add-rental-section-header">
-                    <div className="add-rental-section-badge">1</div>
-                    <div>
-                      <h3 className="add-rental-section-title">
-                        {rentalDirection === 'OUT' ? 'Rental Item & Customer Information' : 'Rental Item & Owner / Vendor Information'}
-                      </h3>
-                      <p className="add-rental-section-subtitle">
-                        {rentalDirection === 'OUT'
-                          ? 'Item details, customer contact, and delivery location'
-                          : 'Item / property details, owner / vendor contact, and pickup location'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="add-rental-fields-grid">
-                    <div className="add-rental-field-group full-width">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-box-seam me-1 text-primary"></i>
-                        {rentalDirection === 'OUT' ? 'Rental Item Name' : 'Rental Item / Space / Equipment Name'} <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        name="rentalItemName"
-                        value={formData.rentalItemName}
-                        onChange={handleInputChange}
-                        className="add-rental-input"
-                        placeholder={
-                          rentalDirection === 'OUT'
-                            ? 'e.g., Sony FX3 Cinema Camera / Scaffolding 50ft / 5kVA Generator'
-                            : 'e.g., Shop Shutter #4 / Delivery Van / Construction Crane'
-                        }
-                        required
-                        autoFocus
-                      />
-                    </div>
-
-                    <div className="add-rental-field-group">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-telephone me-1 text-primary"></i>
-                        {rentalDirection === 'OUT' ? 'Customer Phone' : 'Owner / Vendor Phone'} <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="tel"
-                        name="phoneNumber"
-                        value={formData.phoneNumber}
-                        onChange={handleInputChange}
-                        className="add-rental-input"
-                        placeholder="e.g., 98XXXXXXXX"
-                        required
-                      />
-                    </div>
-
-                    <div className="add-rental-field-group">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-geo-alt me-1 text-primary"></i>
-                        {rentalDirection === 'OUT' ? 'Customer / Delivery Address' : 'Owner / Property Address'}
-                      </label>
-                      <input
-                        type="text"
-                        name="address"
-                        value={formData.address}
-                        onChange={handleInputChange}
-                        className="add-rental-input"
-                        placeholder="e.g., Putalisadak, Kathmandu"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 2: Duration, Schedule & Timeline */}
-                <div className="add-rental-section-card">
-                  <div className="add-rental-section-header">
-                    <div className="add-rental-section-badge">2</div>
-                    <div>
-                      <h3 className="add-rental-section-title">Schedule & Rental Duration</h3>
-                      <p className="add-rental-section-subtitle">Set rental period type, start date, and return time</p>
-                    </div>
-                  </div>
-
-                  <div className="add-rental-fields-grid">
-                    <div className="add-rental-field-group">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-calendar-range me-1 text-primary"></i>
-                        Billing Period Type <span className="required-star">*</span>
-                      </label>
-                      <select
-                        name="rentalPeriod"
-                        value={formData.rentalPeriod}
-                        onChange={handleInputChange}
-                        className="add-rental-select"
-                        required
-                      >
-                        <option value="Daily">Daily Basis (per day)</option>
-                        <option value="Weekly">Weekly Basis (per week)</option>
-                        <option value="Monthly">Monthly Basis (per month)</option>
-                        <option value="Hourly">Hourly / Custom</option>
-                      </select>
-                    </div>
-
-                    {/* Duration Badge Pill */}
-                    <div className="add-rental-field-group duration-badge-wrapper">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-stopwatch me-1 text-primary"></i>
-                        Calculated Duration
-                      </label>
-                      <div className={`duration-pill ${durationAnalysis.isValid ? 'valid' : 'invalid'}`}>
-                        <i className={`bi ${durationAnalysis.isValid ? 'bi-calendar-check-fill' : 'bi-exclamation-triangle-fill'} me-1`}></i>
-                        <span>{durationAnalysis.label}</span>
-                      </div>
-                    </div>
-
-                    <div className="add-rental-field-group">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-calendar-plus me-1 text-primary"></i>
-                        Start Date <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        name="startDate"
-                        value={formData.startDate}
-                        onChange={handleInputChange}
-                        className="add-rental-input"
-                        required
-                      />
-                    </div>
-
-                    <div className="add-rental-field-group">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-calendar-check me-1 text-primary"></i>
-                        Return / End Date <span className="required-star">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        name="endDate"
-                        value={formData.endDate}
-                        onChange={handleInputChange}
-                        className={`add-rental-input ${!durationAnalysis.isValid ? 'input-error' : ''}`}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  {/* Quick Extension Presets */}
-                  <div className="add-rental-presets-row">
-                    <span className="presets-label">
-                      <i className="bi bi-lightning-charge me-1"></i> Quick Presets:
-                    </span>
-                    <div className="presets-buttons">
-                      <button type="button" className="preset-pill-btn" onClick={() => applyDurationPreset(1)}>+1 Day</button>
-                      <button type="button" className="preset-pill-btn" onClick={() => applyDurationPreset(3)}>+3 Days</button>
-                      <button type="button" className="preset-pill-btn" onClick={() => applyDurationPreset(7)}>+1 Week</button>
-                      <button type="button" className="preset-pill-btn" onClick={() => applyDurationPreset(14)}>+2 Weeks</button>
-                      <button type="button" className="preset-pill-btn" onClick={() => applyDurationPreset(30)}>+1 Month</button>
-                      <button type="button" className="preset-pill-btn" onClick={() => applyDurationPreset(90)}>+3 Months</button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Section 3: Smart Rental Amount & Pricing Analysis */}
-                <div className="add-rental-section-card">
-                  <div className="add-rental-section-header">
-                    <div className="add-rental-section-badge">3</div>
-                    <div>
-                      <h3 className="add-rental-section-title">Rental Amount & Pricing Analysis</h3>
-                      <p className="add-rental-section-subtitle">Choose fixed total or calculate automatically from rate per unit</p>
-                    </div>
-                  </div>
-
-                  {/* Mode Selector Tabs */}
-                  <div className="pricing-mode-segmented">
-                    <button
-                      type="button"
-                      className={`pricing-mode-btn ${pricingMode === 'TOTAL' ? 'active' : ''}`}
-                      onClick={() => handlePricingModeToggle('TOTAL')}
-                    >
-                      <i className="bi bi-cash me-1"></i> Fixed Total Amount
-                    </button>
-                    <button
-                      type="button"
-                      className={`pricing-mode-btn ${pricingMode === 'RATE' ? 'active' : ''}`}
-                      onClick={() => handlePricingModeToggle('RATE')}
-                    >
-                      <i className="bi bi-calculator me-1"></i> Calculate by Rate (Rate × Duration)
-                    </button>
-                  </div>
-
-                  {/* Pricing Inputs */}
-                  <div className="add-rental-fields-grid mt-3">
-                    {pricingMode === 'RATE' && (
-                      <div className="add-rental-field-group">
-                        <label className="add-rental-field-label">
-                          <i className="bi bi-tag me-1 text-primary"></i>
-                          Rate per {formData.rentalPeriod === 'Monthly' ? 'Month' : formData.rentalPeriod === 'Weekly' ? 'Week' : 'Day'} ({currencySymbol})
-                        </label>
-                        <div className="input-with-prefix">
-                          <span className="input-currency-prefix">{currencySymbol}</span>
-                          <input
-                            type="number"
-                            value={unitRate}
-                            onChange={(e) => setUnitRate(e.target.value)}
-                            className="add-rental-input with-prefix"
-                            placeholder="e.g., 1000"
-                            min="0"
-                            step="any"
-                          />
+            <div className="add-rental-page-wrapper">
+                <div className="add-rental-container">
+                    {/* Top Header Row matching Sales Bill & sketch */}
+                    <header className="add-rental-header">
+                        <div className="add-rental-header-left">
+                            <div className="add-rental-icon-badge" aria-hidden="true">
+                                <i className="bi bi-box-seam" />
+                            </div>
+                            <div className="add-rental-title-wrap">
+                                <h1 className="add-rental-title">Rental Items</h1>
+                                <p className="add-rental-subtitle">
+                                    Create a structured rental agreement &amp; advance ledger
+                                </p>
+                            </div>
                         </div>
-                        <span className="field-hint">
-                          {durationAnalysis.totalDays} day{durationAnalysis.totalDays > 1 ? 's' : ''} × {formatCurrency(parseFloat(unitRate) || 0)} = <strong>{formatCurrency(parseFloat(formData.rentalAmount) || 0)}</strong>
-                        </span>
-                      </div>
-                    )}
 
-                    <div className="add-rental-field-group">
-                      <label className="add-rental-field-label">
-                        <i className="bi bi-cash-stack me-1 text-primary"></i>
-                        Total Rental Amount ({currencySymbol}) <span className="required-star">*</span>
-                      </label>
-                      <div className="input-with-prefix">
-                        <span className="input-currency-prefix">{currencySymbol}</span>
-                        <input
-                          type="number"
-                          name="rentalAmount"
-                          value={formData.rentalAmount}
-                          onChange={handleInputChange}
-                          className="add-rental-input with-prefix"
-                          placeholder="e.g., 7000"
-                          required
-                          min="0.01"
-                          step="0.01"
-                          readOnly={pricingMode === 'RATE'}
-                        />
-                      </div>
-                      {financialSummary.effectiveDailyRate > 0 && (
-                        <span className="field-hint text-success">
-                          <i className="bi bi-info-circle me-1"></i>
-                          Effective rate: ~{formatCurrency(financialSummary.effectiveDailyRate)} / day for {durationAnalysis.totalDays} days
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                        <div
+                            className="add-rental-header-center"
+                            title={
+                                rentalDirection === 'OUT'
+                                    ? 'Rental Out (Customer)'
+                                    : 'Rental In (Vendor)'
+                            }
+                        >
+                            <button
+                                type="button"
+                                className={`add-rental-party-badge ${rentalDirection === 'IN' ? 'is-in' : 'is-out'}`}
+                                onClick={() =>
+                                    setRentalDirection(rentalDirection === 'OUT' ? 'IN' : 'OUT')
+                                }
+                                title="Switch Rental Direction (In / Out)"
+                            >
+                                <i className="bi bi-person-plus" />
+                            </button>
+                        </div>
 
-                {/* Section 4: Advance Payment / Security Deposit (Optional Toggle) */}
-                <div className="add-rental-section-card">
-                  <div className="add-rental-section-header">
-                    <div className="add-rental-section-badge">4</div>
-                    <div className="advance-toggle-header-content">
-                      <div>
-                        <h3 className="add-rental-section-title">Advance / Security Deposit</h3>
-                        <p className="add-rental-section-subtitle">
-                          {rentalDirection === 'OUT'
-                            ? 'Record advance deposit received from customer'
-                            : 'Record advance deposit paid to owner / vendor'}
-                        </p>
-                      </div>
-                      <label className="modern-switch" title="Toggle Advance Payment">
-                        <input
-                          type="checkbox"
-                          checked={recordAdvance}
-                          onChange={(e) => setRecordAdvance(e.target.checked)}
-                        />
-                        <span className="slider round"></span>
-                      </label>
-                    </div>
-                  </div>
-
-                  {recordAdvance && (
-                    <div className="advance-fields-wrapper mt-3 animate-fade-in">
-                      
-                      {/* Flow Direction Selector (Received vs Given) */}
-                      <div className="advance-flow-selector mb-3">
-                        <span className="field-hint mb-1 d-block font-weight-bold">
-                          <strong>Accounting Direction:</strong>
-                        </span>
-                        <div className="advance-flow-buttons">
-                          <button
+                        <button
                             type="button"
-                            className={`flow-btn received ${advanceCategory === 'RECEIVED' ? 'active' : ''}`}
-                            onClick={() => setAdvanceCategory('RECEIVED')}
-                          >
-                            <i className="bi bi-arrow-down-left-circle me-1"></i>
-                            You Received (Money In / Customer Paid)
-                          </button>
-                          <button
-                            type="button"
-                            className={`flow-btn given ${advanceCategory === 'GIVEN' ? 'active' : ''}`}
-                            onClick={() => setAdvanceCategory('GIVEN')}
-                          >
-                            <i className="bi bi-arrow-up-right-circle me-1"></i>
-                            You Gave (Money Out / Paid to Owner)
-                          </button>
+                            className="add-rental-close-btn"
+                            onClick={() => navigate('/rental-items')}
+                            aria-label="Close rental form"
+                            title="Back to Rental Items"
+                        >
+                            <i className="bi bi-x-lg" />
+                        </button>
+                    </header>
+
+                    {/* Alerts */}
+                    {errorMsg && (
+                        <div className="add-rental-alert is-error" role="alert">
+                            <i className="bi bi-exclamation-triangle-fill" />
+                            <span>{errorMsg}</span>
                         </div>
-                      </div>
-
-                      <div className="add-rental-fields-grid">
-                        <div className="add-rental-field-group">
-                          <label className="add-rental-field-label">
-                            <i className={`bi ${advanceCategory === 'RECEIVED' ? 'bi-arrow-down-circle text-success' : 'bi-arrow-up-circle text-danger'} me-1`}></i>
-                            {advanceCategory === 'RECEIVED' ? `Advance Amount Received (${currencySymbol})` : `Advance Amount Paid (${currencySymbol})`} <span className="required-star">*</span>
-                          </label>
-                          <div className="input-with-prefix">
-                            <span className="input-currency-prefix">{currencySymbol}</span>
-                            <input
-                              type="number"
-                              value={advanceAmount}
-                              onChange={(e) => setAdvanceAmount(e.target.value)}
-                              className="add-rental-input with-prefix"
-                              placeholder="e.g., 2000"
-                              min="0"
-                              step="0.01"
-                              required={recordAdvance}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="add-rental-field-group">
-                          <label className="add-rental-field-label">
-                            <i className="bi bi-credit-card me-1 text-primary"></i>
-                            Payment Mode
-                          </label>
-                          <select
-                            value={advancePaymentType}
-                            onChange={(e) => setAdvancePaymentType(e.target.value as any)}
-                            className="add-rental-select"
-                          >
-                            <option value="CASH">💵 Cash</option>
-                            <option value="QR">📱 QR / Fonepay / eSewa</option>
-                            <option value="CARD">💳 Debit / Credit Card</option>
-                            <option value="BANK">🏦 Bank Transfer</option>
-                            <option value="CHEQUE">📝 Cheque</option>
-                          </select>
-                        </div>
-
-                        <div className="add-rental-field-group">
-                          <label className="add-rental-field-label">
-                            <i className="bi bi-hash me-1 text-primary"></i>
-                            Transaction / Slip Reference No
-                          </label>
-                          <input
-                            type="text"
-                            value={advanceRef}
-                            onChange={(e) => setAdvanceRef(e.target.value)}
-                            className="add-rental-input"
-                            placeholder="e.g., QR-TXN-87612"
-                          />
-                        </div>
-
-                        <div className="add-rental-field-group">
-                          <label className="add-rental-field-label">
-                            <i className="bi bi-journal-text me-1 text-primary"></i>
-                            Payment Note
-                          </label>
-                          <input
-                            type="text"
-                            value={advanceRemarks}
-                            onChange={(e) => setAdvanceRemarks(e.target.value)}
-                            className="add-rental-input"
-                            placeholder="e.g., Advance deposit paid at pickup"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Advance Summary Pill */}
-                      <div className="advance-balance-pill">
-                        <div>
-                          <span>Advance Paid: </span>
-                          <strong className="text-success">{formatCurrency(financialSummary.advance)}</strong>
-                        </div>
-                        <div className="divider-dot">•</div>
-                        <div>
-                          <span>Remaining Balance Due: </span>
-                          <strong className={financialSummary.remainingDue > 0 ? 'text-danger' : 'text-success'}>
-                            {formatCurrency(financialSummary.remainingDue)}
-                          </strong>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Section 5: Remarks / Terms */}
-                <div className="add-rental-section-card">
-                  <div className="add-rental-section-header">
-                    <div className="add-rental-section-badge">5</div>
-                    <div>
-                      <h3 className="add-rental-section-title">Remarks & Terms</h3>
-                      <p className="add-rental-section-subtitle">Special condition notes, accessories included, or instructions</p>
-                    </div>
-                  </div>
-
-                  <div className="add-rental-fields-grid">
-                    <div className="add-rental-field-group full-width">
-                      <textarea
-                        name="remarks"
-                        value={formData.remarks}
-                        onChange={handleInputChange}
-                        className="add-rental-textarea"
-                        placeholder="e.g., Condition good, includes battery & charger, customer provided citizenship copy"
-                        rows={3}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Sticky Form Action Footer */}
-                <div className="add-rental-form-actions">
-                  <button
-                    type="button"
-                    className="add-rental-btn-cancel"
-                    onClick={() => navigate('/rental-items')}
-                  >
-                    <i className="bi bi-arrow-left me-1"></i> Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="add-rental-btn-submit"
-                    disabled={loading || !durationAnalysis.isValid || !canAddRental}
-                    title={!canAddRental ? 'You do not have permission to add rental agreements' : undefined}
-                  >
-                    {loading ? (
-                      <>
-                        <i className="bi bi-arrow-repeat spin me-2"></i> Saving Agreement...
-                      </>
-                    ) : (
-                      <>
-                        <i className="bi bi-check-circle-fill me-2"></i> Save Rental Agreement
-                      </>
                     )}
-                  </button>
-                </div>
-
-              </form>
-            </div>
-
-            {/* Right Column: Live Agreement & Financial Summary Preview Card */}
-            <div className="add-rental-preview-column">
-              <div className="add-rental-preview-sticky-card">
-                
-                <div className="preview-card-header">
-                  <div className="preview-header-badge">
-                    <i className="bi bi-file-earmark-text-fill me-1"></i> Live Summary Preview
-                  </div>
-                  <span className={`preview-status-pill ${rentalScheduleStatus.class}`}>
-                    <i className={`bi ${rentalScheduleStatus.icon} me-1`}></i>
-                    {rentalScheduleStatus.text}
-                  </span>
-                </div>
-
-                {/* Item Details Preview */}
-                <div className="preview-item-hero">
-                  <div className="preview-item-icon">
-                    <i className="bi bi-box-seam"></i>
-                  </div>
-                  <div className="preview-item-content">
-                    <h4 className="preview-item-name">
-                      {formData.rentalItemName || 'Rental Item Name'}
-                    </h4>
-                    <p className="preview-customer-phone">
-                      <i className="bi bi-telephone me-1 text-primary"></i>
-                      {formData.phoneNumber || 'Contact Number'}
-                    </p>
-                    {formData.address && (
-                      <p className="preview-address">
-                        <i className="bi bi-geo-alt me-1 text-muted"></i>
-                        {formData.address}
-                      </p>
+                    {successMsg && (
+                        <div className="add-rental-alert is-success" role="status">
+                            <i className="bi bi-check-circle-fill" />
+                            <span>{successMsg}</span>
+                        </div>
                     )}
-                  </div>
+
+                    <form onSubmit={handleSubmit} className="add-rental-form" noValidate>
+                        {/* Main Precise Form Card */}
+                        <section className="add-rental-card" aria-label="Rental item details">
+                            {/* Row 1: Rental (In | Out) + Rental Items Name */}
+                            <div className="add-rental-row add-rental-row-1">
+                                <div className="add-rental-field">
+                                    <label className="add-rental-label">Rental</label>
+                                    <div
+                                        className="add-rental-segmented"
+                                        role="group"
+                                        aria-label="Rental Direction"
+                                    >
+                                        <button
+                                            type="button"
+                                            className={`add-rental-seg-btn ${rentalDirection === 'IN' ? 'active is-in' : ''}`}
+                                            onClick={() => setRentalDirection('IN')}
+                                        >
+                                            In
+                                        </button>
+                                        <button
+                                            type="button"
+                                            className={`add-rental-seg-btn ${rentalDirection === 'OUT' ? 'active is-out' : ''}`}
+                                            onClick={() => setRentalDirection('OUT')}
+                                        >
+                                            Out
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="add-rental-field">
+                                    <label htmlFor="rentalItemName" className="add-rental-label">
+                                        Rental Items Name <span className="req-star">*</span>
+                                    </label>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-box-seam input-icon" />
+                                        <input
+                                            id="rentalItemName"
+                                            type="text"
+                                            className="add-rental-input has-icon"
+                                            placeholder="e.g., DSLR Camera Kit, Generator 5kVA, Wedding Tent"
+                                            value={rentalItemName}
+                                            onChange={(e) => setRentalItemName(e.target.value)}
+                                            required
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Row 2: Phone Number + Address */}
+                            <div className="add-rental-row add-rental-row-2">
+                                <div className="add-rental-field">
+                                    <label htmlFor="phoneNumber" className="add-rental-label">
+                                        Phone Number <span className="req-star">*</span>
+                                    </label>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-telephone input-icon" />
+                                        <input
+                                            id="phoneNumber"
+                                            type="tel"
+                                            className="add-rental-input has-icon"
+                                            placeholder="98XXXXXXXX"
+                                            value={phoneNumber}
+                                            onChange={(e) => setPhoneNumber(e.target.value)}
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="add-rental-field">
+                                    <label htmlFor="address" className="add-rental-label">
+                                        Address
+                                    </label>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-geo-alt input-icon" />
+                                        <input
+                                            id="address"
+                                            type="text"
+                                            className="add-rental-input has-icon"
+                                            placeholder="City, Street, or Site Location"
+                                            value={address}
+                                            onChange={(e) => setAddress(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Row 3: Rental Period + Start Date + End Date (with End Date enable/disable Slide button) */}
+                            <div className="add-rental-row add-rental-row-3">
+                                <div className="add-rental-field">
+                                    <label htmlFor="rentalPeriod" className="add-rental-label">
+                                        Rental Period
+                                    </label>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-clock-history input-icon" />
+                                        <select
+                                            id="rentalPeriod"
+                                            className="add-rental-select has-icon"
+                                            value={rentalPeriod}
+                                            onChange={(e) =>
+                                                setRentalPeriod(e.target.value as RentalPeriod)
+                                            }
+                                        >
+                                            <option value="Daily">Daily</option>
+                                            <option value="Weekly">Weekly</option>
+                                            <option value="Monthly">Monthly</option>
+                                            <option value="Hourly">Hourly</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="add-rental-field">
+                                    <div className="add-rental-label-row">
+                                        <label htmlFor="startDate" className="add-rental-label">
+                                            Start Date <span className="req-star">*</span>
+                                        </label>
+                                        <div
+                                            className="add-rental-quick-chips"
+                                            aria-label="Quick duration"
+                                        >
+                                            {[1, 7, 30].map((d) => (
+                                                <button
+                                                    key={d}
+                                                    type="button"
+                                                    className="add-rental-chip-btn"
+                                                    onClick={() => applyQuickDuration(d)}
+                                                    title={`Set ${d} day${d > 1 ? 's' : ''} end date`}
+                                                >
+                                                    {d}d
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-calendar-event input-icon" />
+                                        <input
+                                            id="startDate"
+                                            type="date"
+                                            className="add-rental-input has-icon"
+                                            value={startDate}
+                                            onChange={(e) => setStartDate(e.target.value)}
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div
+                                    className={`add-rental-field ${!hasEndDate ? 'is-muted-field' : ''}`}
+                                >
+                                    <div className="add-rental-label-row">
+                                        <label htmlFor="endDate" className="add-rental-label">
+                                            End Date{' '}
+                                            {hasEndDate && <span className="req-star">*</span>}
+                                        </label>
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={hasEndDate}
+                                            aria-label="Toggle confirmed end date"
+                                            className={`add-rental-slide-btn ${hasEndDate ? 'is-on' : ''}`}
+                                            onClick={handleEndDateToggle}
+                                            title={
+                                                hasEndDate
+                                                    ? 'Disable end date (open-ended rental)'
+                                                    : 'Enable confirmed end date'
+                                            }
+                                        >
+                                            <span className="slide-label">
+                                                {hasEndDate ? 'Confirmed' : 'Open'}
+                                            </span>
+                                            <span className="slide-track">
+                                                <span className="slide-thumb" />
+                                            </span>
+                                        </button>
+                                    </div>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-calendar-check input-icon" />
+                                        {hasEndDate ? (
+                                            <input
+                                                id="endDate"
+                                                type="date"
+                                                className="add-rental-input has-icon"
+                                                value={endDate}
+                                                min={startDate}
+                                                onChange={(e) => setEndDate(e.target.value)}
+                                                required
+                                            />
+                                        ) : (
+                                            <input
+                                                id="endDate"
+                                                type="text"
+                                                className="add-rental-input has-icon"
+                                                value="No confirmed end date"
+                                                disabled
+                                                readOnly
+                                            />
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Row 4: Rental Amount + Advance Amount (with Advance Slide above) + Payment Mode */}
+                            <div className="add-rental-row add-rental-row-3">
+                                <div className="add-rental-field">
+                                    <div className="add-rental-label-row">
+                                        <label htmlFor="rentalAmount" className="add-rental-label">
+                                            Rental Amount <span className="req-star">*</span>
+                                        </label>
+                                    </div>
+                                    <div className="add-rental-input-wrap">
+                                        <span className="input-prefix">{currencyPrefix}</span>
+                                        <input
+                                            id="rentalAmount"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            className="add-rental-input has-prefix"
+                                            placeholder="0.00"
+                                            value={rentalAmount}
+                                            onChange={(e) => setRentalAmount(e.target.value)}
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div
+                                    className={`add-rental-field ${!recordAdvance ? 'is-muted-field' : ''}`}
+                                >
+                                    <div className="add-rental-label-row">
+                                        <label htmlFor="advanceAmount" className="add-rental-label">
+                                            Advance Amount
+                                        </label>
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={recordAdvance}
+                                            aria-label="Toggle advance payment"
+                                            className={`add-rental-slide-btn ${recordAdvance ? 'is-on' : ''}`}
+                                            onClick={handleAdvanceToggle}
+                                            title="Slide to enable Advance Amount & Payment Mode"
+                                        >
+                                            <span className="slide-label">
+                                                {recordAdvance ? 'On' : 'Off'}
+                                            </span>
+                                            <span className="slide-track">
+                                                <span className="slide-thumb" />
+                                            </span>
+                                        </button>
+                                    </div>
+                                    <div className="add-rental-input-wrap">
+                                        <span className="input-prefix">{currencyPrefix}</span>
+                                        <input
+                                            id="advanceAmount"
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            className="add-rental-input has-prefix"
+                                            placeholder={
+                                                recordAdvance ? '0.00' : 'Slide On to enter advance'
+                                            }
+                                            value={advanceAmount}
+                                            disabled={!recordAdvance}
+                                            onChange={(e) => setAdvanceAmount(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+
+                                <div
+                                    className={`add-rental-field ${!recordAdvance ? 'is-muted-field' : ''}`}
+                                >
+                                    <div className="add-rental-label-row">
+                                        <label htmlFor="paymentMode" className="add-rental-label">
+                                            Payment Mode
+                                        </label>
+                                        <span className="add-rental-meta-tag">
+                                            {recordAdvance ? advanceCategoryLabel : 'Disabled'}
+                                        </span>
+                                    </div>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-credit-card input-icon" />
+                                        <select
+                                            id="paymentMode"
+                                            className="add-rental-select has-icon"
+                                            value={advancePaymentType}
+                                            disabled={!recordAdvance}
+                                            onChange={(e) =>
+                                                setAdvancePaymentType(
+                                                    e.target.value as RentalPaymentType
+                                                )
+                                            }
+                                        >
+                                            <option value="CASH">Cash</option>
+                                            <option value="QR">QR / eSewa / Khalti</option>
+                                            <option value="CARD">Card</option>
+                                            <option value="BANK">Bank Transfer</option>
+                                            <option value="CHEQUE">Cheque</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Row 5: Remarks & Terms */}
+                            <div className="add-rental-row add-rental-row-full">
+                                <div className="add-rental-field">
+                                    <label htmlFor="remarks" className="add-rental-label">
+                                        Remarks &amp; Terms
+                                    </label>
+                                    <div className="add-rental-input-wrap">
+                                        <i className="bi bi-card-text input-icon" />
+                                        <input
+                                            id="remarks"
+                                            type="text"
+                                            className="add-rental-input has-icon"
+                                            placeholder="Optional condition notes, ID verification, or return terms..."
+                                            value={remarks}
+                                            onChange={(e) => setRemarks(e.target.value)}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Bottom Live Summary Preview matching AddSalesBill large-summary-card */}
+                        <section
+                            className="add-rental-summary-card"
+                            aria-label="Live summary preview"
+                        >
+                            <div className="add-rental-summary-inner">
+                                <div className="add-rental-summary-left">
+                                    <div className="add-rental-summary-header">
+                                        <div className="add-rental-summary-title-group">
+                                            <span className="summary-live-dot" />
+                                            <h3>Live Summary Preview</h3>
+                                        </div>
+                                        <div className="add-rental-summary-pills">
+                                            <span
+                                                className={`summary-dir-pill ${rentalDirection === 'IN' ? 'is-in' : 'is-out'}`}
+                                            >
+                                                {rentalDirection === 'OUT'
+                                                    ? 'Rental Out · Customer'
+                                                    : 'Rental In · Vendor'}
+                                            </span>
+                                            <span className="summary-status-pill">
+                                                {durationAnalysis.status}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="add-rental-summary-grid">
+                                        <div className="summary-stat-item">
+                                            <span className="summary-stat-label">
+                                                Item &amp; Contact
+                                            </span>
+                                            <strong className="summary-stat-value text-truncate">
+                                                {rentalItemName.trim() || 'Untitled Rental Item'}
+                                            </strong>
+                                            <span className="summary-stat-sub text-truncate">
+                                                {phoneNumber.trim() || 'No phone'}
+                                                {address.trim() ? ` · ${address.trim()}` : ''}
+                                            </span>
+                                        </div>
+
+                                        <div className="summary-stat-item">
+                                            <span className="summary-stat-label">
+                                                Schedule &amp; Period
+                                            </span>
+                                            <strong className="summary-stat-value">
+                                                {durationAnalysis.label} ({rentalPeriod})
+                                            </strong>
+                                            <span className="summary-stat-sub">
+                                                {formatDisplayDate(startDate)} →{' '}
+                                                {hasEndDate
+                                                    ? formatDisplayDate(endDate)
+                                                    : 'Open-ended'}
+                                            </span>
+                                        </div>
+
+                                        <div className="summary-stat-item">
+                                            <span className="summary-stat-label">
+                                                Rental Amount
+                                            </span>
+                                            <strong className="summary-stat-value">
+                                                {formatCurrency(calculatedTotalAmount)}
+                                            </strong>
+                                            <span className="summary-stat-sub">
+                                                {rentalPeriod} schedule
+                                            </span>
+                                        </div>
+
+                                        <div className="summary-stat-item">
+                                            <span className="summary-stat-label">
+                                                Advance ({advanceCategoryLabel})
+                                            </span>
+                                            <strong className="summary-stat-value text-sky">
+                                                {formatCurrency(parsedAdvanceAmount)}
+                                            </strong>
+                                            <span className="summary-stat-sub">
+                                                {recordAdvance
+                                                    ? `Mode: ${advancePaymentType}`
+                                                    : 'No advance recorded'}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {remarks.trim() && (
+                                        <div className="add-rental-summary-remarks">
+                                            <i className="bi bi-chat-left-quote" />
+                                            <span>{remarks.trim()}</span>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <div className="add-rental-summary-right">
+                                    <div className="add-rental-payable-box">
+                                        <span className="payable-label">Balance Due</span>
+                                        <div className="payable-value">
+                                            {formatCurrency(balanceDue)}
+                                        </div>
+                                        <div className="payable-breakdown">
+                                            Total {formatCurrency(calculatedTotalAmount)} − Adv{' '}
+                                            {formatCurrency(parsedAdvanceAmount)}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Action Footer */}
+                        <footer className="add-rental-footer">
+                            <button
+                                type="button"
+                                className="add-rental-btn-cancel"
+                                onClick={() => navigate('/rental-items')}
+                                disabled={isSubmitting}
+                            >
+                                <i className="bi bi-arrow-left" /> Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                className="add-rental-btn-submit"
+                                disabled={isSubmitting || !canAddRental}
+                            >
+                                {isSubmitting ? (
+                                    <>
+                                        <span
+                                            className="spinner-border spinner-border-sm"
+                                            role="status"
+                                            aria-hidden="true"
+                                        />
+                                        <span>Saving...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <i className="bi bi-check2-circle" />
+                                        <span>Save</span>
+                                    </>
+                                )}
+                            </button>
+                        </footer>
+                    </form>
                 </div>
-
-                {/* Timeline Box */}
-                <div className="preview-timeline-box">
-                  <div className="timeline-node">
-                    <span className="timeline-label">Start Date</span>
-                    <span className="timeline-val">
-                      {formData.startDate ? new Date(formData.startDate + 'T00:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' }) : '-'}
-                    </span>
-                  </div>
-                  <div className="timeline-arrow">
-                    <i className="bi bi-arrow-right"></i>
-                    <span className="timeline-duration-tag">{durationAnalysis.label}</span>
-                  </div>
-                  <div className="timeline-node text-end">
-                    <span className="timeline-label">Return Date</span>
-                    <span className="timeline-val">
-                      {formData.endDate ? new Date(formData.endDate + 'T00:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' }) : '-'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Financial Summary Card Box */}
-                <div className="preview-financials-box">
-                  <div className="financial-row">
-                    <span className="financial-label">
-                      <i className="bi bi-cash me-1 text-primary"></i> Total Rental Fee:
-                    </span>
-                    <span className="financial-value total">
-                      {formatCurrency(financialSummary.total)}
-                    </span>
-                  </div>
-
-                  {recordAdvance && financialSummary.advance > 0 && (
-                    <div className="financial-row advance-row">
-                      <span className="financial-label">
-                        <i className={`bi ${advanceCategory === 'RECEIVED' ? 'bi-check-circle text-success' : 'bi-arrow-up-circle text-danger'} me-1`}></i>
-                        {advanceCategory === 'RECEIVED' ? 'Advance Received:' : 'Advance Paid:'}
-                      </span>
-                      <span className={`financial-value ${advanceCategory === 'RECEIVED' ? 'text-success' : 'text-danger'}`}>
-                        - {formatCurrency(financialSummary.advance)}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="financial-divider"></div>
-
-                  <div className="financial-row balance-row">
-                    <span className="financial-label-bold">Balance Due:</span>
-                    <span className={`financial-value-bold ${financialSummary.remainingDue > 0 ? 'text-danger' : 'text-success'}`}>
-                      {formatCurrency(financialSummary.remainingDue)}
-                    </span>
-                  </div>
-
-                  {financialSummary.isFullyPaid && (
-                    <div className="settled-alert">
-                      <i className="bi bi-patch-check-fill me-1"></i> Fully Settled Upfront
-                    </div>
-                  )}
-                </div>
-
-                {/* Remarks preview if present */}
-                {formData.remarks && (
-                  <div className="preview-remarks-box">
-                    <span className="preview-remarks-title">Notes / Instructions:</span>
-                    <p className="preview-remarks-text">{formData.remarks}</p>
-                  </div>
-                )}
-
-                {/* Help Tips */}
-                <div className="preview-help-box">
-                  <div className="help-icon">
-                    <i className="bi bi-shield-check"></i>
-                  </div>
-                  <div className="help-text">
-                    <strong>Automatic Statement Sync:</strong> Once saved, this item appears in your Rental Items list with live paid & remaining balance tracking.
-                  </div>
-                </div>
-
-              </div>
             </div>
-
-          </div>
-
         </div>
-      </div>
-  );
+    );
 };
+
+export default AddRentalItem;

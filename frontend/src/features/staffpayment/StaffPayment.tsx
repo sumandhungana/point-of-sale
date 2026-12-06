@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
-import { AddPayments } from './AddPayments';
+import { AddPayments, EditingStaffPayment } from './AddPayments';
+import { TransactionDetailModal, TransactionDetailData } from '@/components/TransactionDetailModal';
 import { toast } from 'react-toastify';
 import { getPaymentList, GetPaymentResponse } from '../services/paymentService';
 import { fetchStaffById, GetStaffResponse } from '@/features/services/staffService';
@@ -101,8 +102,13 @@ export const StaffPayment: React.FC = () => {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isAttendanceModalOpen]);
 
-    // Add Payment Modal State
+    // Add / Edit Payment Modal State
     const [isAddPaymentOpen, setIsAddPaymentOpen] = useState<boolean>(false);
+    const [editingPayment, setEditingPayment] = useState<EditingStaffPayment | null>(null);
+
+    // View Transaction Detail Popup State
+    const [selectedTransaction, setSelectedTransaction] = useState<TransactionDetailData | null>(null);
+    const [isTransactionModalOpen, setIsTransactionModalOpen] = useState<boolean>(false);
 
     // Payment List State
     const [paymentHistory, setPaymentHistory] = useState<GetPaymentResponse[]>([]);
@@ -392,7 +398,44 @@ export const StaffPayment: React.FC = () => {
 
     const handleSavePayment = () => {
         void fetchPayments();
+        setEditingPayment(null);
         setIsAddPaymentOpen(false);
+    };
+
+    const handleTransactionClick = (transaction: GetPaymentResponse) => {
+        const isReceived = transaction.paymentCategory === 'RECEIVED';
+        const amountAbs = Math.abs(transaction.amount || 0);
+        const categoryLabel = isReceived ? 'Payment Returned' : 'Salary Paid';
+        const staffName = staffInfo?.name || `Staff Member #${staffId}`;
+
+        setSelectedTransaction({
+            id: transaction.id,
+            partyId: staffId,
+            partyName: staffName,
+            partyPhone: staffInfo?.phone,
+            partyType: 'Staff',
+            amount: amountAbs,
+            paymentCategory: transaction.paymentCategory || 'GIVEN',
+            paymentType: transaction.paymentType || 'CASH',
+            categoryLabel,
+            date: transaction.createdAt,
+            details: `${categoryLabel} (${transaction.paymentType || 'CASH'}) - ${formatDate(transaction.createdAt)}`,
+            remarks: transaction.remarks,
+        });
+        setIsTransactionModalOpen(true);
+    };
+
+    const handleEditTransaction = (txn: TransactionDetailData) => {
+        const matched = paymentHistory.find((p) => Number(p.id) === Number(txn.id));
+        setEditingPayment({
+            id: Number(txn.id),
+            amount: matched?.amount ?? txn.amount,
+            remarks: matched?.remarks ?? txn.remarks ?? '',
+            date: matched?.createdAt ?? txn.date,
+            paymentType: matched?.paymentType ?? txn.paymentType,
+            paymentCategory: (matched?.paymentCategory ?? txn.paymentCategory) as 'GIVEN' | 'RECEIVED',
+        });
+        setIsAddPaymentOpen(true);
     };
 
     const selectedDateRecord = selectedDate ? getAttendanceForDate(selectedDate) : undefined;
@@ -412,22 +455,7 @@ export const StaffPayment: React.FC = () => {
             <main className="staff-payment-main">
                 {/* 1. Top Staff Profile Card (Staff Name & Phone centered like Customer Statements) */}
                 <div className="staff-top-profile-card">
-                    <div className="staff-top-header-left">
-                        {financials.primarySalary ? (
-                            <div className="staff-salary-chip" title="Configured base salary">
-                                <i className="bi bi-wallet2" />
-                                <span>
-                                    {financials.primarySalary.salaryType || 'Salary'}:{' '}
-                                    <strong>{formatCurrency(financials.primarySalary.amount || 0)}</strong>
-                                </span>
-                            </div>
-                        ) : (
-                            <div className="staff-salary-chip">
-                                <i className="bi bi-person-badge" />
-                                <span>Staff Statement</span>
-                            </div>
-                        )}
-                    </div>
+                    <div className="staff-top-header-left" />
 
                     <div className="staff-top-profile-info">
                         <div
@@ -515,65 +543,64 @@ export const StaffPayment: React.FC = () => {
                                     <div className="staff-monthly-status-icon">
                                         <i className="bi bi-bar-chart-line-fill" />
                                     </div>
-                                    <div>
-                                        <h3>Monthly Status</h3>
-                                        <span>
-                                            {months[currentMonth]} {currentYear}
-                                        </span>
-                                    </div>
+                                    <h3>Monthly Status</h3>
+                                    <span className="staff-monthly-month-chip">
+                                        {months[currentMonth]} {currentYear}
+                                    </span>
                                 </div>
 
                                 <div className="staff-monthly-rate-pill">
-                                    <span>{selectedMonthStats.percentage}% Rate</span>
+                                    <i className="bi bi-graph-up-arrow" />
+                                    <span>{selectedMonthStats.percentage}% Attendance</span>
                                 </div>
                             </div>
 
                             <div className="staff-monthly-status-grid">
                                 <div className="staff-status-stat-box status-present">
-                                    <div className="staff-status-stat-top">
-                                        <span className="staff-status-stat-icon">
-                                            <i className="bi bi-check-circle-fill" />
-                                        </span>
-                                        <span className="staff-status-stat-label">Present</span>
+                                    <div className="staff-status-stat-icon">
+                                        <i className="bi bi-check-circle-fill" />
                                     </div>
-                                    <div className="staff-status-stat-count">
-                                        {selectedMonthStats.presentCount}
+                                    <div className="staff-status-stat-info">
+                                        <span className="staff-status-stat-label">Present</span>
+                                        <span className="staff-status-stat-count">
+                                            {selectedMonthStats.presentCount}
+                                        </span>
                                     </div>
                                 </div>
 
                                 <div className="staff-status-stat-box status-halfday">
-                                    <div className="staff-status-stat-top">
-                                        <span className="staff-status-stat-icon">
-                                            <i className="bi bi-clock-fill" />
-                                        </span>
-                                        <span className="staff-status-stat-label">Half Day</span>
+                                    <div className="staff-status-stat-icon">
+                                        <i className="bi bi-clock-fill" />
                                     </div>
-                                    <div className="staff-status-stat-count">
-                                        {selectedMonthStats.halfDayCount}
+                                    <div className="staff-status-stat-info">
+                                        <span className="staff-status-stat-label">Half Day</span>
+                                        <span className="staff-status-stat-count">
+                                            {selectedMonthStats.halfDayCount}
+                                        </span>
                                     </div>
                                 </div>
 
                                 <div className="staff-status-stat-box status-absent">
-                                    <div className="staff-status-stat-top">
-                                        <span className="staff-status-stat-icon">
-                                            <i className="bi bi-x-circle-fill" />
-                                        </span>
-                                        <span className="staff-status-stat-label">Absent</span>
+                                    <div className="staff-status-stat-icon">
+                                        <i className="bi bi-x-circle-fill" />
                                     </div>
-                                    <div className="staff-status-stat-count">
-                                        {selectedMonthStats.absentCount}
+                                    <div className="staff-status-stat-info">
+                                        <span className="staff-status-stat-label">Absent</span>
+                                        <span className="staff-status-stat-count">
+                                            {selectedMonthStats.absentCount}
+                                        </span>
                                     </div>
                                 </div>
 
                                 <div className="staff-status-stat-box status-leave">
-                                    <div className="staff-status-stat-top">
-                                        <span className="staff-status-stat-icon">
-                                            <i className="bi bi-calendar2-minus" />
-                                        </span>
-                                        <span className="staff-status-stat-label">Leave</span>
+                                    <div className="staff-status-stat-icon">
+                                        <i className="bi bi-calendar2-minus" />
                                     </div>
-                                    <div className="staff-status-stat-count">
-                                        {selectedMonthStats.leaveCount}
+                                    <div className="staff-status-stat-info">
+                                        <span className="staff-status-stat-label">Leave</span>
+                                        <span className="staff-status-stat-count">
+                                            {selectedMonthStats.leaveCount}
+                                        </span>
                                     </div>
                                 </div>
                             </div>
@@ -638,6 +665,25 @@ export const StaffPayment: React.FC = () => {
                             </div>
                         </div>
                     </div>
+
+                    <div className="staff-payment-summary-card staff-payment-salary-card">
+                        <div className="staff-payment-card-content">
+                            <div className="staff-payment-icon staff-payment-icon-salary">
+                                <i className="bi bi-wallet2" />
+                            </div>
+                            <div className="staff-payment-card-info">
+                                <span className="staff-payment-summary-title">
+                                    {financials.primarySalary?.salaryType || 'Monthly'}
+                                </span>
+                                <div className="staff-payment-summary-amount" style={{ color: '#059669' }}>
+                                    {formatCurrency(financials.primarySalary?.amount || 0)}
+                                </div>
+                                <span className="staff-payment-card-subtitle">
+                                    Configured salary rate
+                                </span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 {/* 4. Salary Transactions List (Payment Mode, Date/Time, Remarks) */}
@@ -675,7 +721,20 @@ export const StaffPayment: React.FC = () => {
                                 const paymentMode = transaction.paymentType || 'CASH';
 
                                 return (
-                                    <div key={transaction.id} className="staff-payment-history-item">
+                                    <div
+                                        key={transaction.id}
+                                        className="staff-payment-history-item"
+                                        onClick={() => handleTransactionClick(transaction)}
+                                        role="button"
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter' || e.key === ' ') {
+                                                e.preventDefault();
+                                                handleTransactionClick(transaction);
+                                            }
+                                        }}
+                                        title="Click to view, edit, delete, share, or print transaction"
+                                    >
                                         <div className="staff-payment-history-details">
                                             <div className="staff-payment-history-top-row">
                                                 <span
@@ -734,7 +793,10 @@ export const StaffPayment: React.FC = () => {
                 <button
                     type="button"
                     className="staff-payment-sticky-add-button"
-                    onClick={() => setIsAddPaymentOpen(true)}
+                    onClick={() => {
+                        setEditingPayment(null);
+                        setIsAddPaymentOpen(true);
+                    }}
                     aria-label="Add Payment"
                     title="Add Payment to Staff"
                 >
@@ -1042,12 +1104,28 @@ export const StaffPayment: React.FC = () => {
                 </div>
             )}
 
-            {/* ADD PAYMENTS POPUP MODAL */}
+            {/* ADD / EDIT PAYMENTS POPUP MODAL */}
             <AddPayments
                 isOpen={isAddPaymentOpen}
                 staffId={staffId}
-                onClose={() => setIsAddPaymentOpen(false)}
+                editingPayment={editingPayment}
+                onClose={() => {
+                    setIsAddPaymentOpen(false);
+                    setEditingPayment(null);
+                }}
                 onSave={handleSavePayment}
+            />
+
+            {/* TRANSACTION DETAIL POPUP MODAL */}
+            <TransactionDetailModal
+                isOpen={isTransactionModalOpen}
+                onClose={() => {
+                    setIsTransactionModalOpen(false);
+                    setSelectedTransaction(null);
+                }}
+                transaction={selectedTransaction}
+                onDeleteSuccess={() => void fetchPayments()}
+                onEdit={canMakePayment ? handleEditTransaction : undefined}
             />
         </div>
     );

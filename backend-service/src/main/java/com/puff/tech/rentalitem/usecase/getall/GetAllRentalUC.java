@@ -20,12 +20,12 @@ public class GetAllRentalUC implements FluxUC<GetAllRentalUCRequest, GetAllRenta
     @Override
     @Transactional
     public Flux<GetAllRentalUCResponse> execute(GetAllRentalUCRequest request, UseCaseContext context) {
-        return fetchAllEntities()
+        return fetchAllEntities(context.securityContext().memberId())
                 .map(this::mapToResponse);
     }
 
-    private Flux<RentalItemEntity> fetchAllEntities() {
-        return rentalItemRepository.findAllOrderByCreatedAtDesc();
+    private Flux<RentalItemEntity> fetchAllEntities(Long memberId) {
+        return rentalItemRepository.findAllByMemberIdOrderByCreatedAtDesc(memberId);
     }
 
     private GetAllRentalUCResponse mapToResponse(RentalItemEntity entity) {

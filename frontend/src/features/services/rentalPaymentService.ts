@@ -194,6 +194,45 @@ export const addRentalPayment = async (
 };
 
 /**
+ * Update a payment record in local cache
+ */
+export const updateRentalPayment = (
+  rentalId: number,
+  paymentId: string,
+  updates: {
+    amount: number;
+    paymentCategory: 'GIVEN' | 'RECEIVED';
+    paymentType: 'CASH' | 'CARD' | 'QR' | 'BANK' | 'CHEQUE';
+    date?: string;
+    referenceNo?: string;
+    remarks?: string;
+  }
+): boolean => {
+  try {
+    const existing = getRentalPayments(rentalId);
+    const updated = existing.map((p) =>
+      p.id === paymentId
+        ? {
+            ...p,
+            amount: Math.abs(Number(updates.amount) || 0),
+            paymentCategory: updates.paymentCategory,
+            paymentType: updates.paymentType,
+            date: updates.date || p.date,
+            referenceNo: updates.referenceNo?.trim() || undefined,
+            remarks: updates.remarks?.trim() || undefined,
+          }
+        : p
+    );
+    localStorage.setItem(`${STORAGE_PREFIX}${rentalId}`, JSON.stringify(updated));
+    invalidateRentalPaymentCache(rentalId);
+    return true;
+  } catch (error) {
+    console.error('Failed to update rental payment:', error);
+    return false;
+  }
+};
+
+/**
  * Delete a payment record from local cache
  */
 export const deleteRentalPayment = (rentalId: number, paymentId: string): boolean => {
@@ -268,6 +307,25 @@ export const syncAllRentalPayments = async (
   );
 
   return result;
+};
+
+/**
+ * Determine rental direction ('IN' = rented from vendor, 'OUT' = rented out to customer)
+ * from remarks tag or recorded payment categories.
+ */
+export const getRentalDirection = (
+  remarks?: string | null,
+  payments?: Array<{ paymentCategory?: string }>
+): 'IN' | 'OUT' => {
+  const text = (remarks || '').toLowerCase();
+  if (text.includes('[rental in')) return 'IN';
+  if (text.includes('[rental out')) return 'OUT';
+  if (Array.isArray(payments) && payments.length > 0) {
+    const hasGiven = payments.some((p) => p.paymentCategory === 'GIVEN');
+    const hasReceived = payments.some((p) => p.paymentCategory === 'RECEIVED');
+    if (hasGiven && !hasReceived) return 'IN';
+  }
+  return 'OUT';
 };
 
 /**

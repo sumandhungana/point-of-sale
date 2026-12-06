@@ -376,16 +376,6 @@ export const LoanManagement: React.FC = () => {
                             Export
                         </button>
 
-                        <button
-                            type="button"
-                            className="loan-toolbar-btn loan-refresh-btn"
-                            onClick={() => void loadData(true)}
-                            title="Refresh Loans"
-                        >
-                            <i className="bi bi-arrow-clockwise" />
-                            Refresh
-                        </button>
-
                         <div className="loan-toolbar-info">
                             <div
                                 className="loan-emi-highlight"
@@ -470,9 +460,9 @@ export const LoanManagement: React.FC = () => {
                                                 )}
                                             </div>
                                             <div className="loan-management-item-meta">
-                                                <i className="bi bi-percent" />
+                                                <i className="bi bi-wallet2" />
                                                 <span>
-                                                    {loan.interestRate}% ({loan.interestType}) • {loan.tenureMonths}m
+                                                    EMI: {formatCurrency(loan.monthlyEmi)} • {loan.interestRate}% ({loan.interestType}) • {loan.tenureMonths}m
                                                 </span>
                                                 {loan.startDate && (
                                                     <>
@@ -485,29 +475,39 @@ export const LoanManagement: React.FC = () => {
                                         </div>
                                     </div>
 
-                                    {/* Middle: Compact Financial Badge (Due Left / Repaid) */}
-                                    <div className="loan-management-middle-financials">
-                                        {hasDue ? (
-                                            <span className="loan-due-badge">
-                                                <i className="bi bi-clock-history" />
-                                                Due Left: {formatCurrency(loan.remainingBalance)}
-                                            </span>
-                                        ) : (
-                                            <span className="loan-paid-badge">
-                                                <i className="bi bi-check-circle-fill" />
-                                                Paid: {formatCurrency(loan.totalPaid)}
-                                            </span>
-                                        )}
-                                    </div>
+                                    {/* Right Column: Parallel stacked boxes matching Inventory, Staff & Rental List */}
+                                    <div className="loan-item-right">
+                                        <div className="loan-metrics-group">
+                                            <div className="loan-metric-box principal-box">
+                                                <span className="loan-metric-label">Principal Amount:</span>
+                                                <span className="loan-metric-value principal">
+                                                    {formatCurrency(loan.principalAmount)}
+                                                </span>
+                                            </div>
 
-                                    {/* Right: Monthly EMI + Principal Box */}
-                                    <div className="loan-management-amount-box">
-                                        <span className="loan-management-emi-label">
-                                            EMI: {formatCurrency(loan.monthlyEmi)}
-                                        </span>
-                                        <span className="loan-management-amount">
-                                            {formatCurrency(loan.principalAmount)}
-                                        </span>
+                                            {hasDue ? (
+                                                <div className="loan-metric-box due-box">
+                                                    <span className="loan-metric-label">Due Amount:</span>
+                                                    <span className="loan-metric-value due">
+                                                        {formatCurrency(loan.remainingBalance)}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <div className="loan-metric-box settled-box">
+                                                    <span className="loan-metric-label">Due Status:</span>
+                                                    <span className="loan-metric-value settled">
+                                                        Settled ({formatCurrency(0)})
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            <div className="loan-metric-box paid-box">
+                                                <span className="loan-metric-label">Paid Amount:</span>
+                                                <span className="loan-metric-value paid">
+                                                    {formatCurrency(loan.totalPaid)}
+                                                </span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>

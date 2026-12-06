@@ -404,6 +404,7 @@ const Navbar: React.FC = () => {
             tabIndex={0}
             aria-expanded={isDropdownOpen}
             aria-label="User account menu"
+            title={getUserDisplayName()}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -424,12 +425,6 @@ const Navbar: React.FC = () => {
                 <span className="navbar-user-avatar-fallback">👤</span>
               )}
             </div>
-            <div className="navbar-user-meta">
-              <span className="navbar-username-text" title={getUserDisplayName()}>
-                {getUserDisplayName()}
-              </span>
-            </div>
-            <i className={`bi bi-chevron-down navbar-user-chevron ${isDropdownOpen ? 'rotated' : ''}`} />
           </div>
 
           {/* User Dropdown Menu */}

@@ -9,6 +9,7 @@ import { fetchCategories } from '@/features/services/categoryService';
 import { Categories, CategoriesRef } from './Categories';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { resolveImageSrc } from '@/utils/ImageResolver';
+import { getRelativeTime } from '@/utils/relativeTime';
 import ViewProductModal from '../components/ViewProductModal';
 import { usePermission } from '@/core/rbac/usePermission';
 
@@ -108,22 +109,6 @@ export const Products: React.FC = () => {
     };
 
     const lowStockCount = items.filter(isItemLowStock).length;
-
-    const getRelativeTime = (date?: string) => {
-        if (!date) return 'Recently';
-        const d = new Date(date);
-        if (isNaN(d.getTime())) return 'Recently';
-        const diffMs = Date.now() - d.getTime();
-        const seconds = Math.floor(diffMs / 1000);
-        const minutes = Math.floor(seconds / 60);
-        const hours = Math.floor(minutes / 60);
-        const days = Math.floor(hours / 24);
-        if (seconds < 60) return `${Math.max(0, seconds)}s ago`;
-        if (minutes < 60) return `${minutes}m ago`;
-        if (hours < 24) return `${hours}h ago`;
-        if (days < 30) return `${days}d ago`;
-        return d.toLocaleDateString();
-    };
 
     // Filter & Sort Logic
     const filteredItems = items
@@ -570,7 +555,7 @@ export const Products: React.FC = () => {
                                                         {/* Below that: Date */}
                                                         <div className="inventory-item-date-row">
                                                             <i className="bi bi-clock me-1 text-muted"></i>
-                                                            <span>{getRelativeTime(item.updatedAt || item.createdAt)}</span>
+                                                            <span>{getRelativeTime(item.updatedAt || item.createdAt, 'Recently')}</span>
                                                         </div>
                                                     </div>
                                                 </div>

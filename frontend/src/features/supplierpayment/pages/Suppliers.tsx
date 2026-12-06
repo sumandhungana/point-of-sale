@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { getSuppliers, GetSupplierResponse } from '@/features/services/supplierService';
 import { getPaymentList, GetPaymentResponse } from '@/features/services/paymentService';
 import { useAppSettings } from '@/context/AppSettingsContext';
+import { getRelativeTime } from '@/utils/relativeTime';
 import { toast } from 'react-toastify';
 import '../../../styles/Suppliers.css';
 
@@ -183,23 +184,6 @@ export const Suppliers = () => {
 
     const handleSupplierClick = (supplierId: string | number) => {
         navigate(`/parties/supplier/statements/${supplierId}`);
-    };
-
-    const getRelativeTime = (date?: string) => {
-        if (!date) return 'N/A';
-        const d = new Date(date);
-        if (isNaN(d.getTime())) return 'Recently';
-        const diffMs = Date.now() - d.getTime();
-
-        const seconds = Math.floor(diffMs / 1000);
-        const minutes = Math.floor(seconds / 60);
-        const hours = Math.floor(minutes / 60);
-        const days = Math.floor(hours / 24);
-        if (seconds < 60) return `${Math.max(0, seconds)} sec ago`;
-        if (minutes < 60) return `${minutes} min ago`;
-        if (hours < 24) return `${hours} hr ago`;
-        if (days < 30) return `${days} day${days !== 1 ? 's' : ''} ago`;
-        return d.toLocaleDateString();
     };
 
     const getLatestUpdatedAt = (supplier: SupplierWithBalance) => {

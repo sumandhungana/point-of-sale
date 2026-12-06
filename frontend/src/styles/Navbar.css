@@ -82,13 +82,12 @@
 
 .navbar-user-btn {
   display: inline-flex;
-  flex-direction: row;
   align-items: center;
-  gap: 0.55rem;
-  padding: 4px 10px 4px 5px;
-  background: rgba(0, 0, 0, 0.04);
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  border-radius: 24px;
+  justify-content: center;
+  padding: 2px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 50%;
   cursor: pointer;
   transition: all 0.2s ease;
   user-select: none;
@@ -98,7 +97,7 @@
 .navbar-user-btn:hover,
 .navbar-user-btn.active {
   background: rgba(0, 0, 0, 0.08);
-  border-color: rgba(0, 0, 0, 0.25);
+  border-color: rgba(0, 0, 0, 0.2);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
@@ -129,39 +128,6 @@
   font-size: 1.1rem;
   color: #ffffff;
   line-height: 1;
-}
-
-/* User Text & Chevron */
-.navbar-user-meta {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: left;
-}
-
-.navbar-username-text {
-  font-size: 0.82rem;
-  color: var(--top-menu-font-color, #000000);
-  font-weight: 600;
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-}
-
-.navbar-user-chevron {
-  font-size: 0.72rem;
-  color: var(--top-menu-font-color, #000000);
-  opacity: 0.7;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  margin-left: 2px;
-}
-
-.navbar-user-chevron.rotated {
-  transform: rotate(180deg);
-  color: var(--top-menu-font-color, #000000);
 }
 
 /* User Dropdown Menu */
@@ -321,11 +287,6 @@
   .navbar-user-avatar {
     width: 36px;
     height: 36px;
-  }
-
-  .navbar-user-meta,
-  .navbar-user-chevron {
-    display: none !important;
   }
 }
 

@@ -72,6 +72,7 @@ export const Login = () => {
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
   const [error, setError] = useState('');
   const [registrationError, setRegistrationError] = useState('');
@@ -264,14 +265,23 @@ export const Login = () => {
             <div className="login-input-group">
               <i className="bi bi-lock login-input-icon"></i>
               <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   name="password"
                   placeholder="Password"
                   required
                   value={formData.password}
                   onChange={handleInputChange}
-                  className="login-input"
+                  className="login-input has-password-toggle"
               />
+              <button
+                  type="button"
+                  className="login-password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+              >
+                <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`}></i>
+              </button>
             </div>
 
             {error && (

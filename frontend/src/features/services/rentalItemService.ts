@@ -1,6 +1,6 @@
 // Service for rental item-related API calls
 
-import {apiService} from "@/infrastructure/utils/ApiService";
+import { apiService } from "@/infrastructure/utils/ApiService";
 
 function getAuthHeaders(): Record<string, string> {
   const token = localStorage.getItem('authToken');
@@ -21,7 +21,7 @@ export interface AddRentalRequest {
   rentalAmount: number;
   rentalPeriod: string;
   startDate: string;
-  endDate: string;
+  endDate?: string;
   remarks?: string;
 }
 
@@ -38,7 +38,7 @@ export interface RentalItemDto {
   rentalAmount: number;
   rentalPeriod: string;
   startDate: string;
-  endDate: string;
+  endDate?: string | null;
   remarks?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -59,24 +59,24 @@ export const addRental = async (data: AddRentalRequest, isEditMode: boolean = fa
   if (isEditMode && id) {
     url = `api/v1/rental/${id}`;
     res = await apiService.put<RestResponse<AddRentalResponse>>(
-        url,
-        data,
-        {
-          headers: {
-            ...getAuthHeaders()
-          },
-        }
+      url,
+      data,
+      {
+        headers: {
+          ...getAuthHeaders()
+        },
+      }
     );
   } else {
     url = 'api/v1/rental';
     res = await apiService.post<RestResponse<AddRentalResponse>>(
-        url,
-        data,
-        {
-          headers: {
-            ...getAuthHeaders()
-          },
-        }
+      url,
+      data,
+      {
+        headers: {
+          ...getAuthHeaders()
+        },
+      }
     );
   }
 
@@ -95,12 +95,12 @@ export const addRental = async (data: AddRentalRequest, isEditMode: boolean = fa
 
 export const deleteRental = async (id: number): Promise<{ message?: string } | undefined> => {
   const res = await apiService.delete<RestResponse<{ message?: string }>>(
-      `api/v1/rental/${id}`,
-      {
-        headers: {
-          ...getAuthHeaders(),
-        },
-      }
+    `api/v1/rental/${id}`,
+    {
+      headers: {
+        ...getAuthHeaders(),
+      },
+    }
   );
 
   if (res.failure || res.error) {
@@ -121,12 +121,12 @@ export const fetchRental = async (forceRefresh: boolean = false): Promise<Rental
   }
 
   const res = await apiService.get<RestResponse<RentalItemDto[]>>(
-      `api/v1/rental/list`,
-      {
-        headers: {
-          ...getAuthHeaders()
-        },
-      }
+    `api/v1/rental/list`,
+    {
+      headers: {
+        ...getAuthHeaders()
+      },
+    }
   );
 
   if (res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
@@ -141,4 +141,4 @@ export const fetchRental = async (forceRefresh: boolean = false): Promise<Rental
   return items;
 };
 
-export const fetchRentalItems = fetchRental;
+export const fetchRentalItems = fetchRental;

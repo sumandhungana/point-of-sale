@@ -155,6 +155,34 @@
   font-size: 1.1rem;
 }
 
+.login-input.has-password-toggle {
+  padding-right: 2.85rem;
+}
+
+.login-password-toggle {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #6c757d;
+  font-size: 1.1rem;
+  padding: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.2s ease;
+}
+
+.login-password-toggle:hover,
+.login-password-toggle:focus-visible {
+  color: #255DCE;
+  outline: none;
+}
+
 .login-error {
   color: #ffffff;
   margin-bottom: 1rem;

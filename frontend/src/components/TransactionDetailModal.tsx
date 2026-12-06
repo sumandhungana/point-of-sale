@@ -12,9 +12,12 @@ export interface TransactionDetailData {
     partyId?: number | string;
     partyName: string;
     partyPhone?: string | null;
-    partyType: 'Customer' | 'Supplier';
+    partyType: 'Customer' | 'Supplier' | 'Staff' | 'Rental';
     amount: number;
     paymentCategory: 'GIVEN' | 'RECEIVED' | string;
+    paymentType?: string;
+    categoryLabel?: string;
+    referenceNo?: string;
     date: string;
     details?: string;
     remarks?: string;
@@ -26,6 +29,7 @@ interface TransactionDetailModalProps {
     onClose: () => void;
     transaction: TransactionDetailData | null;
     onDeleteSuccess?: () => void;
+    onDelete?: (transaction: TransactionDetailData) => Promise<void> | void;
     onEdit?: (transaction: TransactionDetailData) => void;
 }
 
@@ -34,6 +38,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
     onClose,
     transaction,
     onDeleteSuccess,
+    onDelete,
     onEdit,
 }) => {
     const { formatCurrency, formatNumber, formatDate } = useAppSettings();
@@ -181,8 +186,13 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
 
         setIsDeleting(true);
         try {
-            const res = await deletePayment(Number(transaction.id));
-            toast.success(res?.message || 'Transaction deleted successfully');
+            if (onDelete) {
+                await onDelete(transaction);
+                toast.success('Transaction deleted successfully');
+            } else {
+                const res = await deletePayment(Number(transaction.id));
+                toast.success(res?.message || 'Transaction deleted successfully');
+            }
             setShowDeleteConfirm(false);
             onClose();
             if (onDeleteSuccess) {
@@ -198,6 +208,13 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
         } finally {
             setIsDeleting(false);
         }
+    };
+
+    const getPartyIcon = () => {
+        if (transaction.partyType === 'Supplier') return 'bi bi-truck';
+        if (transaction.partyType === 'Staff') return 'bi bi-person-badge';
+        if (transaction.partyType === 'Rental') return 'bi bi-box-seam';
+        return 'bi bi-person';
     };
 
     return (
@@ -241,7 +258,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     <div className={`transaction-amount-card ${isReceived ? 'type-received' : 'type-given'}`}>
                         <div className={`transaction-category-badge ${isReceived ? 'type-received' : 'type-given'}`}>
                             <i className={isReceived ? 'bi bi-arrow-down-circle-fill' : 'bi bi-arrow-up-circle-fill'}></i>
-                            {isReceived ? 'Payment Received' : 'Payment Given'}
+                            {transaction.categoryLabel || (isReceived ? 'Payment Received' : 'Payment Given')}
                         </div>
                         <div className={`transaction-amount-display ${isReceived ? 'type-received' : 'type-given'}`}>
                             {formatCurrency(amountAbs)}
@@ -256,7 +273,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                     <div className="transaction-info-grid">
                         <div className="transaction-info-row">
                             <span className="transaction-info-label">
-                                <i className={transaction.partyType === 'Supplier' ? 'bi bi-truck' : 'bi bi-person'}></i>
+                                <i className={getPartyIcon()}></i>
                                 {transaction.partyType}
                             </span>
                             <span className="transaction-info-value">
@@ -287,6 +304,30 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                                 #{transaction.id}
                             </span>
                         </div>
+
+                        {transaction.paymentType && (
+                            <div className="transaction-info-row">
+                                <span className="transaction-info-label">
+                                    <i className="bi bi-wallet2"></i>
+                                    Payment Mode
+                                </span>
+                                <span className="transaction-info-value">
+                                    {transaction.paymentType}
+                                </span>
+                            </div>
+                        )}
+
+                        {transaction.referenceNo && (
+                            <div className="transaction-info-row">
+                                <span className="transaction-info-label">
+                                    <i className="bi bi-receipt"></i>
+                                    Reference No.
+                                </span>
+                                <span className="transaction-info-value">
+                                    {transaction.referenceNo}
+                                </span>
+                            </div>
+                        )}
 
                         {transaction.details && (
                             <div className="transaction-info-row">
@@ -396,7 +437,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                 onClose={() => setShowDeleteConfirm(false)}
                 onConfirm={performDelete}
                 title="Confirm Transaction Deletion"
-                message="Are you sure you want to delete this payment record? This will permanently update the customer statement balance."
+                message={`Are you sure you want to delete this payment record? This will permanently update the ${transaction.partyType.toLowerCase()} statement balance.`}
                 confirmText={isDeleting ? 'Deleting...' : 'Yes, Delete'}
                 cancelText="No, Keep it"
                 type="danger"
