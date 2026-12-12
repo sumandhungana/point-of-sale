@@ -7,6 +7,10 @@ import io.micronaut.serde.annotation.Serdeable;
 @Serdeable
 @Introspected
 public record GetDashboardSettingUCRequest(
+        String roleName
 ) implements UCRequest {
+    public GetDashboardSettingUCRequest() {
+        this(null);
+    }
 }
 

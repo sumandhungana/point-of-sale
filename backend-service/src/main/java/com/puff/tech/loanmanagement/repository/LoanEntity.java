@@ -33,7 +33,7 @@ public class LoanEntity {
     private BigDecimal principalAmount;
     private BigDecimal interestRate;
     private Integer tenureMonths;
-    private String interestType; // REDUCING, FLAT
+    private String interestType; // REDUCING, FLAT, INTEREST_ONLY, OTHER
     private LocalDate startDate;
     private BigDecimal monthlyEmi;
     private BigDecimal totalInterest;

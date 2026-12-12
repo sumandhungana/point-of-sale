@@ -12,6 +12,7 @@ interface ProtectedRouteProps {
     requiredPermissions?: string[];
     requiredAnyPermissions?: string[];
     requiredRoleOrder?: number;
+    maxRoleOrder?: number;
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
@@ -21,6 +22,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     requiredPermissions = [],
     requiredAnyPermissions = [],
     requiredRoleOrder,
+    maxRoleOrder,
 }) => {
     const { isAuthenticated, isLoading } = useAuth();
     const { hasModule, hasAllPermissions, hasAnyPermission, userRoleOrder } = usePermission();
@@ -39,6 +41,15 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             <AccessDenied
                 title="Super Admin Access Required"
                 message="Only users with Super Admin role (Role Order = 1) can access this module."
+            />
+        );
+    }
+
+    if (maxRoleOrder !== undefined && userRoleOrder > maxRoleOrder) {
+        return (
+            <AccessDenied
+                title="Admin Access Required"
+                message="Your role does not have permission to access this configuration section."
             />
         );
     }

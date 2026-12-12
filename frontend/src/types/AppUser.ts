@@ -4,4 +4,5 @@ export interface AppUser {
   name: string;
   role: string;
   image?: string;
+  ownKhataBookOnly?: boolean;
 } 

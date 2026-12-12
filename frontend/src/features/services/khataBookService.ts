@@ -40,6 +40,7 @@ export interface UserInfo {
   subscriptionStatus: string;
   permission: string[];
   role: string;
+  ownKhataBookOnly?: boolean;
 }
 
 export interface TokenFlushResponse {
@@ -75,24 +76,31 @@ interface RestResponse<T> {
 
 export interface CreateKhatBookRequest{
   organizationName:string;
-  organizationPhoneNumber:string;
-  organizationEmail:string;
-  panVatNumber:string;
-  branch:string;
-  organizationType:string;
+  organizationPhoneNumber?:string;
+  organizationEmail?:string;
+  panVatNumber?:string;
+  branch?:string;
+  organizationType?:string;
   organizationAddress:string;
-  notes:string;
+  notes?:string;
+  userName: string;
+  gmail: string;
+  phoneNumber?: string;
+  password: string;
+  role: string;
 }
 
 export interface CreateKhataBookResponse{
+  id?: number;
   userId: number;
   gmail: string;
   userName: string;
   organizationName: string;
-  memberId:string;
+  memberId?:string;
+  ownKhataBookOnly?: boolean;
   message:string;
-  success:boolean;
-  errorMessage:string;
+  success?:boolean;
+  errorMessage?:string;
 }
 
 export async function createNewKhataBook(formData: CreateKhatBookRequest): Promise<CreateKhataBookResponse | undefined>{
@@ -105,9 +113,14 @@ export async function createNewKhataBook(formData: CreateKhatBookRequest): Promi
         },
       }
   );
-  if(res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
-    // toast("Failed to create KhataBook")
-    throw  Error("Failed to create KhataBook")
+  if(res?.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+    const rawMsg =
+      res?.response?.data?.errorMessage ||
+      (res?.response?.message && res.response.message !== 'SUCCESS' ? res.response.message : '') ||
+      res?.error ||
+      'Failed to create KhataBook';
+    const cleaned = rawMsg.replace(/^Error on Controller::\s*/i, '').trim();
+    throw new Error(cleaned || 'Failed to create KhataBook');
   }
 
   return res?.response?.data;

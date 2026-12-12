@@ -5,23 +5,26 @@
 
 .add-rental-layout-root {
     min-height: 100vh;
+    min-height: 100dvh;
     width: 100%;
-    background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
-    color: #0b192c;
+    background: var(--app-bg-color, linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%));
+    color: var(--app-foreground-color, #0b192c);
+    overflow-x: clip;
 }
 
 .add-rental-page-wrapper {
     width: 100%;
     min-height: 100vh;
-    padding: 74px 24px 32px 24px;
+    min-height: 100dvh;
+    padding: 80px 32px 60px 32px;
     box-sizing: border-box;
-    display: flex;
-    justify-content: center;
+    display: block;
 }
 
 .add-rental-container {
     width: 100%;
-    max-width: 1120px;
+    max-width: 100%;
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: 14px;

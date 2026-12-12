@@ -14,6 +14,8 @@ import {
   updateLoan,
   deleteLoanRecord,
   recordLoanTransaction,
+  getInterestTypeLabel,
+  isFlexibleLoanType,
 } from '@/features/services/loanService';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import { printHtmlContent } from '@/features/inventoryManagement/utils/printInvoice';
@@ -288,8 +290,8 @@ export const LoanStatement: React.FC = () => {
         </div>
         <div class="invoice-dates-col">
           <div class="invoice-info-row"><span class="invoice-info-label">Principal:</span><span class="invoice-info-val">Rs. ${formatSystemNumber(loan.principalAmount)}</span></div>
-          <div class="invoice-info-row"><span class="invoice-info-label">Interest:</span><span class="invoice-info-val">${loan.interestRate}% (${loan.interestType})</span></div>
-          <div class="invoice-info-row"><span class="invoice-info-label">Monthly EMI:</span><span class="invoice-info-val">Rs. ${formatSystemNumber(loan.monthlyEmi)}</span></div>
+          <div class="invoice-info-row"><span class="invoice-info-label">Interest:</span><span class="invoice-info-val">${loan.interestRate}% (${getInterestTypeLabel(loan.interestType)})</span></div>
+          <div class="invoice-info-row"><span class="invoice-info-label">Repayment Plan:</span><span class="invoice-info-val">${isFlexibleLoanType(loan.interestType) ? 'Flexible (Pay Anytime)' : `Rs. ${formatSystemNumber(loan.monthlyEmi)} / mo`}</span></div>
           <div class="invoice-info-row"><span class="invoice-info-label">Tenure:</span><span class="invoice-info-val">${loan.tenureMonths} Months</span></div>
         </div>
       </div>
@@ -535,7 +537,9 @@ export const LoanStatement: React.FC = () => {
                       {formatCurrency(loan.totalPaid || 0)}
                     </div>
                     <span className="loan-payment-card-subtitle">
-                      EMI: {formatCurrency(loan.monthlyEmi || 0)} / month
+                      {isFlexibleLoanType(loan.interestType)
+                        ? 'Flexible repayment (any amount / time)'
+                        : `EMI: ${formatCurrency(loan.monthlyEmi || 0)} / month`}
                     </span>
                   </div>
                 </div>
@@ -564,12 +568,18 @@ export const LoanStatement: React.FC = () => {
                     <i className="bi bi-wallet2" />
                   </div>
                   <div className="loan-payment-card-info">
-                    <span className="loan-payment-summary-title">Monthly EMI</span>
+                    <span className="loan-payment-summary-title">
+                      {isFlexibleLoanType(loan.interestType) ? 'Repayment Plan' : 'Monthly EMI'}
+                    </span>
                     <div className="loan-payment-summary-amount" style={{ color: '#0284c7' }}>
-                      {formatCurrency(loan.monthlyEmi || 0)}
+                      {isFlexibleLoanType(loan.interestType)
+                        ? 'Flexible'
+                        : formatCurrency(loan.monthlyEmi || 0)}
                     </div>
                     <span className="loan-payment-card-subtitle">
-                      {loan.interestRate}% ({loan.interestType}) • {loan.tenureMonths}m
+                      {isFlexibleLoanType(loan.interestType)
+                        ? `${loan.interestRate}% • Pay random amount anytime`
+                        : `${loan.interestRate}% (${loan.interestType}) • ${loan.tenureMonths}m`}
                     </span>
                   </div>
                 </div>

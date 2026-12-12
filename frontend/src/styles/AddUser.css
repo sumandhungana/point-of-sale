@@ -9,7 +9,7 @@
 .add-user-page {
     width: 100%;
     min-height: 100vh;
-    display: flex;
+    display: block;
 }
 
 
@@ -18,15 +18,13 @@
 ========================================================= */
 
 .add-user-container {
-    flex: 1;
     min-height: 100vh;
-    padding-top: 64px;
-    padding-left: 20px;
-    padding-right: 20px;
-    background: #f5f7fa;
-    overflow-x: hidden;
+    padding: 80px 32px 60px 32px;
+    background: var(--app-bg-color, #f5f7fa);
+    overflow-x: clip;
     margin-left: 0;
     width: 100%;
+    box-sizing: border-box;
 }
 
 
@@ -36,9 +34,9 @@
 
 .add-user-card {
     width: 100%;
-    max-width: 1400px;
-    margin: 0 auto;
-    padding: 25px 0 40px 0;
+    max-width: 100%;
+    margin: 0;
+    padding: 0 0 40px 0;
 }
 
 

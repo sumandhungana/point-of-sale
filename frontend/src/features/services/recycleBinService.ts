@@ -1,8 +1,11 @@
 import { apiService } from '@/infrastructure/utils/ApiService';
 import { invalidateSelectedKhataBookCache } from './khataBookService';
+import { invalidateOrganizationCache } from './organizationService';
 
 export type RecycleBinEntityType =
   | 'KHATABOOK'
+  | 'ORGANIZATION'
+  | 'USER'
   | 'CUSTOMER'
   | 'SUPPLIER'
   | 'PRODUCT'
@@ -14,6 +17,8 @@ export type RecycleBinFilterType = RecycleBinEntityType | 'ALL';
 
 export const RECYCLE_BIN_OPTIONS: { value: RecycleBinFilterType; label: string; icon: string }[] = [
   { value: 'KHATABOOK', label: 'KhataBook', icon: 'bi-journal-bookmark' },
+  { value: 'ORGANIZATION', label: 'Organization', icon: 'bi-building-gear' },
+  { value: 'USER', label: 'User', icon: 'bi-person-badge' },
   { value: 'CUSTOMER', label: 'Customer', icon: 'bi-people' },
   { value: 'SUPPLIER', label: 'Supplier', icon: 'bi-truck' },
   { value: 'PRODUCT', label: 'Product', icon: 'bi-box-seam' },
@@ -94,5 +99,6 @@ export async function restoreRecycleBinItem(id: number): Promise<RestoreRecycleB
   }
 
   invalidateSelectedKhataBookCache();
+  invalidateOrganizationCache();
   return res.response.data;
 }

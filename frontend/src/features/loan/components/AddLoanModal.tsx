@@ -216,7 +216,9 @@ export const AddLoanModal: React.FC<AddLoanModalProps> = ({
                                     onChange={(e) => setInterestType(e.target.value as InterestType)}
                                 >
                                     <option value="REDUCING">Reducing Balance (Standard Bank EMI)</option>
+                                    <option value="INTEREST_ONLY">Only Interest</option>
                                     <option value="FLAT">Flat Interest Rate</option>
+                                    <option value="OTHER">Other (Flexible / Pay Anytime)</option>
                                 </select>
                             </div>
 

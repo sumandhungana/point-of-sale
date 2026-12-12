@@ -23,6 +23,7 @@ public record DashboardSettingUCDto(
         Boolean showCustomerChart,
         Boolean showInventoryChart,
         Boolean showSystemMonitor,
+        Boolean showFinanceSummary,
         String updatedBy,
         Instant createdAt,
         Instant updatedAt

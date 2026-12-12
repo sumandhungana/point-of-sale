@@ -136,10 +136,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           id: decoded.nameid,
           username: decoded.unique_name,
           role: response?.userInfo?.role || decoded.role || '',
+          roleOrder: response?.userInfo?.roleOrder,
           name: response?.userInfo?.userName || decoded.unique_name,
           email: response?.userInfo?.email || '',
           imagePath: response?.userInfo?.imagePath || null,
           profileImage: response?.userInfo?.imagePath || null,
+          ownKhataBookOnly: Boolean(response?.userInfo?.ownKhataBookOnly),
           permissionResponse: response?.userInfo?.permissionResponse || null,
           permissions: response?.userInfo?.permission || [],
         };

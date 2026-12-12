@@ -3,14 +3,16 @@
    ========================================================== */
 
 .add-item-page-wrapper {
-  display: flex;
+  display: block;
   min-height: 100vh;
-  background: #f8fafc;
+  min-height: 100dvh;
+  background: var(--app-bg-color, #f8fafc);
   width: 100%;
+  box-sizing: border-box;
+  overflow-x: clip;
 }
 
 .add-item-container {
-  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -18,12 +20,12 @@
 }
 
 .add-item-main-content {
-  flex: 1;
-  padding: 80px 2rem 3rem 2rem;
-  background: #f8fafc;
+  padding: 80px 32px 60px 32px;
+  background: var(--app-bg-color, #f8fafc);
   min-height: 100vh;
-  max-width: 880px;
-  margin: 0 auto;
+  min-height: 100dvh;
+  max-width: 100%;
+  margin: 0;
   box-sizing: border-box;
   width: 100%;
 }

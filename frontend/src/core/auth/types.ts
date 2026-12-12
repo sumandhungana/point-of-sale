@@ -98,6 +98,7 @@ export interface AppUser {
     id: string;
     username: string;
     role: string;
+    roleOrder?: number;
     name?: string;
     email?: string;
     profileImage?: string | null;
@@ -109,6 +110,7 @@ export interface AppUser {
     pan?: string;
     remarks?: string;
     enable?: boolean;
+    ownKhataBookOnly?: boolean;
     permissionResponse?: PermissionResponse | PermissionResponse[] | null;
     permissions?: string[];
 }
@@ -129,6 +131,8 @@ export interface UserInfo {
     subscriptionStatus: string;
     permission: string[];
     role: string;
+    roleOrder?: number;
+    ownKhataBookOnly?: boolean;
 }
 
 export interface LoginUserUseCaseResponse {

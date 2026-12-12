@@ -32,6 +32,8 @@ import '../styles/BusinessSetting.css';
 
 const TYPE_META_MAP: Record<string, { label: string; icon: string; tone: 'blue' | 'green' | 'purple' | 'amber' | 'slate' }> = {
     KHATABOOK: { label: 'KhataBook', icon: 'bi-journal-bookmark', tone: 'blue' },
+    ORGANIZATION: { label: 'Organization', icon: 'bi-building-gear', tone: 'purple' },
+    USER: { label: 'User', icon: 'bi-person-badge', tone: 'green' },
     CUSTOMER: { label: 'Customer', icon: 'bi-people', tone: 'green' },
     SUPPLIER: { label: 'Supplier', icon: 'bi-truck', tone: 'purple' },
     PRODUCT: { label: 'Product', icon: 'bi-box-seam', tone: 'amber' },
@@ -59,6 +61,11 @@ const RecycleBin: React.FC = () => {
         'recycleBin:restore',
         'ownKhataBook:delete',
         'ownKhataBook:update',
+        'organization:delete',
+        'organization:user:active',
+        'organization:registration',
+        'user:delete',
+        'user:update',
     ]);
 
     const [selectedCategory, setSelectedCategory] = useState<RecycleBinFilterType>('KHATABOOK');
@@ -240,7 +247,11 @@ const RecycleBin: React.FC = () => {
                             ? 'No deleted items match your search query.'
                             : selectedCategory === 'KHATABOOK'
                               ? 'Soft-deleted Own KhataBooks from Business Setting will appear here and can be restored anytime.'
-                              : `No soft-deleted ${selectedOptionMeta.label.toLowerCase()} records are in the Recycle Bin.`
+                              : selectedCategory === 'ORGANIZATION'
+                                ? 'Soft-deleted Organizations from Organization Management will appear here and can be restored anytime.'
+                                : selectedCategory === 'USER'
+                                  ? 'Soft-deleted Users from User Management will appear here and can be restored anytime.'
+                                  : `No soft-deleted ${selectedOptionMeta.label.toLowerCase()} records are in the Recycle Bin.`
                     }
                 />
             ) : (
@@ -251,7 +262,14 @@ const RecycleBin: React.FC = () => {
                             icon: 'bi-archive',
                             tone: 'slate' as const,
                         };
-                        const idPrefix = item.entityType === 'KHATABOOK' ? 'KHATA' : item.entityType;
+                        const idPrefix =
+                            item.entityType === 'KHATABOOK'
+                                ? 'KHATA'
+                                : item.entityType === 'ORGANIZATION'
+                                  ? 'ORG'
+                                  : item.entityType === 'USER'
+                                    ? 'USR'
+                                    : item.entityType;
 
                         return (
                             <ListCard

@@ -19,7 +19,8 @@ public record UpdateDashboardSettingUCRequest(
         Boolean showSupplierChart,
         Boolean showCustomerChart,
         Boolean showInventoryChart,
-        Boolean showSystemMonitor
+        Boolean showSystemMonitor,
+        Boolean showFinanceSummary
 ) implements UCRequest {
 }
 

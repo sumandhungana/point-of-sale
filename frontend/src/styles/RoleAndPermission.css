@@ -1391,3 +1391,84 @@
         width: 100%;
     }
 }
+
+/* ==========================================================================
+   Compact Role Card Right Stacked Boxes (Aligned with Organization List)
+   ========================================================================== */
+
+.rp-list-wrap .lp-card {
+    padding: 0.72rem 1rem;
+    margin-bottom: 0.55rem;
+}
+
+.rp-list-wrap .lp-card-meta {
+    font-size: 12px;
+    margin-top: 2px;
+}
+
+.rp-metrics-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 210px;
+}
+
+.rp-metric-box {
+    border-radius: 5px;
+    padding: 3.5px 9px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-sizing: border-box;
+    white-space: nowrap;
+    min-width: 210px;
+    min-height: 24px;
+}
+
+.rp-metric-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.rp-metric-value {
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.rp-metric-box.perm-box {
+    background-color: #eff6ff;
+    border: 1px solid #bfdbfe;
+}
+.rp-metric-box.perm-box .rp-metric-label {
+    color: #1d4ed8;
+}
+.rp-metric-box.perm-box .rp-metric-value {
+    color: #2563eb;
+}
+
+.rp-metric-box.cat-box {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+}
+.rp-metric-box.cat-box .rp-metric-label {
+    color: #15803d;
+}
+.rp-metric-box.cat-box .rp-metric-value {
+    color: #16a34a;
+}
+
+.rp-metric-box.user-box {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+.rp-metric-box.user-box .rp-metric-label {
+    color: #64748b;
+}
+.rp-metric-box.user-box .rp-metric-value {
+    color: #334155;
+}

@@ -2,6 +2,7 @@ package com.puff.tech.recyclebin.usecase.restore;
 
 import com.puff.tech.core.usecases.MonoUC;
 import com.puff.tech.onboarding.repository.MemberRepository;
+import com.puff.tech.onboarding.repository.UserInfoRepository;
 import com.puff.tech.onboarding.repository.UserMemberRepository;
 import com.puff.tech.recyclebin.enums.RecycleBinEntityType;
 import com.puff.tech.recyclebin.repository.RecycleBinEntity;
@@ -19,13 +20,16 @@ public class RestoreRecycleBinItemUC implements MonoUC<RestoreRecycleBinItemUCRe
     private final RecycleBinRepository recycleBinRepository;
     private final MemberRepository memberRepository;
     private final UserMemberRepository userMemberRepository;
+    private final UserInfoRepository userInfoRepository;
 
     public RestoreRecycleBinItemUC(RecycleBinRepository recycleBinRepository,
                                    MemberRepository memberRepository,
-                                   UserMemberRepository userMemberRepository) {
+                                   UserMemberRepository userMemberRepository,
+                                   UserInfoRepository userInfoRepository) {
         this.recycleBinRepository = recycleBinRepository;
         this.memberRepository = memberRepository;
         this.userMemberRepository = userMemberRepository;
+        this.userInfoRepository = userInfoRepository;
     }
 
     @Override
@@ -58,15 +62,37 @@ public class RestoreRecycleBinItemUC implements MonoUC<RestoreRecycleBinItemUCRe
     }
 
     private Mono<RestoreRecycleBinItemUCResponse> restoreByType(RecycleBinEntity item, String restoredBy) {
-        if (item.getEntityType() == RecycleBinEntityType.KHATABOOK) {
+        if (item.getEntityType() == RecycleBinEntityType.KHATABOOK
+                || item.getEntityType() == RecycleBinEntityType.ORGANIZATION) {
+            boolean isOrg = item.getEntityType() == RecycleBinEntityType.ORGANIZATION;
+            String kindLabel = isOrg ? "Organization" : "Own KhataBook";
             return Mono.from(memberRepository.findById(item.getEntityId()))
                     .switchIfEmpty(Mono.error(new IllegalStateException(
-                            "Underlying KhataBook record #" + item.getEntityId() + " no longer exists")))
+                            "Underlying " + kindLabel + " record #" + item.getEntityId() + " no longer exists")))
                     .flatMap(member -> {
                         member.setUpdatedBy(restoredBy);
                         return Mono.from(memberRepository.update(member));
                     })
-                    .flatMap(member -> markRestored(item, restoredBy, "Own KhataBook '" + item.getTitle() + "' restored successfully"));
+                    .flatMap(member -> markRestored(
+                            item,
+                            restoredBy,
+                            kindLabel + " '" + item.getTitle() + "' restored successfully"
+                    ));
+        }
+
+        if (item.getEntityType() == RecycleBinEntityType.USER) {
+            return Mono.from(userInfoRepository.findById(item.getEntityId()))
+                    .switchIfEmpty(Mono.error(new IllegalStateException(
+                            "Underlying User record #" + item.getEntityId() + " no longer exists")))
+                    .flatMap(user -> {
+                        user.setUpdatedBy(restoredBy);
+                        return Mono.from(userInfoRepository.update(user));
+                    })
+                    .flatMap(user -> markRestored(
+                            item,
+                            restoredBy,
+                            "User '" + item.getTitle() + "' restored successfully"
+                    ));
         }
 
         String label = item.getEntityType() != null ? item.getEntityType().getDisplayName() : "item";

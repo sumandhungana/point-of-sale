@@ -13,6 +13,11 @@ export interface User {
     updatedBy?: string;
     updatedAt?: string;
     memberId?: number | null;
+    mainUser?: boolean;
+    ownKhataBookOnly?: boolean;
+    editable?: boolean;
+    deletable?: boolean;
+    lockReason?: string | null;
 }
 
 export interface RestResponse<T> {
@@ -90,14 +95,58 @@ export const addUser = async (payload: AddUserRequest): Promise<AddUserResponse>
             }
         }
     );
-    if (res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
-        throw new Error(res?.error || res?.response?.error || 'Failed to add user');
+    if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+        throw new Error(res?.response?.message || res?.error || res?.response?.error || 'Failed to add user');
     }
     return res.response.data;
 };
 
-export const deleteUser = async (id: number): Promise<void> => {
-    const res = await apiService.delete<RestResponse<void>>(
+export interface UpdateUserRequest {
+    userName: string;
+    email: string;
+    phoneNumber?: string;
+    role: string;
+    enable?: boolean;
+    password?: string;
+}
+
+export interface UpdateUserResponse {
+    id: number;
+    userId: number;
+    userName: string;
+    email: string;
+    phoneNumber?: string;
+    role: string;
+    isActive: boolean;
+    memberId?: number;
+    updatedBy?: string;
+    updatedAt?: string;
+    message: string;
+}
+
+export const updateUser = async (id: number, payload: UpdateUserRequest): Promise<UpdateUserResponse> => {
+    const res = await apiService.put<RestResponse<UpdateUserResponse>>(
+        `api/v1/user/${id}`,
+        payload,
+        {
+            headers: {
+                ...getAuthHeaders()
+            }
+        }
+    );
+    if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+        throw new Error(res?.response?.message || res?.error || res?.response?.error || 'Failed to update user');
+    }
+    return res.response.data;
+};
+
+export interface DeleteUserResponse {
+    id: number;
+    message: string;
+}
+
+export const deleteUser = async (id: number): Promise<DeleteUserResponse> => {
+    const res = await apiService.delete<RestResponse<DeleteUserResponse>>(
         `api/v1/user/${id}`,
         {
             headers: {
@@ -105,7 +154,8 @@ export const deleteUser = async (id: number): Promise<void> => {
             }
         }
     );
-    if (res?.response?.code !== 0 && res?.response?.message !== 'SUCCESS') {
-        console.warn('Delete user endpoint warning:', res?.error);
+    if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+        throw new Error(res?.response?.message || res?.error || res?.response?.error || 'Failed to move user to Recycle Bin');
     }
+    return res.response.data;
 };

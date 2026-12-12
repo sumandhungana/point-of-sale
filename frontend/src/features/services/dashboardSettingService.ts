@@ -31,6 +31,7 @@ export interface RoleDashboardSetting {
   showCustomerChart: boolean;
   showInventoryChart: boolean;
   showSystemMonitor: boolean;
+  showFinanceSummary?: boolean;
 }
 
 export interface ConfigurableRole {
@@ -54,6 +55,7 @@ interface BackendDashboardDto {
   showCustomerChart?: boolean;
   showInventoryChart?: boolean;
   showSystemMonitor?: boolean;
+  showFinanceSummary?: boolean;
   updatedBy?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -253,6 +255,7 @@ export const ROLE_PRESETS: Record<string, RoleDashboardSetting> = {
     showCustomerChart: true,
     showInventoryChart: true,
     showSystemMonitor: true,
+    showFinanceSummary: true,
   },
 
   // POS / Full Store Manager Preset (Order 3)
@@ -279,6 +282,7 @@ export const ROLE_PRESETS: Record<string, RoleDashboardSetting> = {
     showCustomerChart: true,
     showInventoryChart: true,
     showSystemMonitor: false,
+    showFinanceSummary: true,
   },
 
   // Cashier Preset (Order 3 - Streamlined for counter sales & payments)
@@ -301,6 +305,7 @@ export const ROLE_PRESETS: Record<string, RoleDashboardSetting> = {
     showCustomerChart: true,
     showInventoryChart: false,
     showSystemMonitor: false,
+    showFinanceSummary: true,
   },
 
   // Inventory Staff Preset (Order 3)
@@ -319,6 +324,7 @@ export const ROLE_PRESETS: Record<string, RoleDashboardSetting> = {
     showCustomerChart: false,
     showInventoryChart: true,
     showSystemMonitor: false,
+    showFinanceSummary: true,
   },
 
   // Staff Preset (Order 3)
@@ -337,6 +343,7 @@ export const ROLE_PRESETS: Record<string, RoleDashboardSetting> = {
     showCustomerChart: true,
     showInventoryChart: false,
     showSystemMonitor: false,
+    showFinanceSummary: true,
   },
 };
 
@@ -362,7 +369,8 @@ export const DEFAULT_DASHBOARD_SETTING: RoleDashboardSetting = {
   showSupplierChart: true,
   showCustomerChart: true,
   showInventoryChart: true,
-  showSystemMonitor: true,
+  showSystemMonitor: false,
+  showFinanceSummary: true,
 };
 
 // Retrieve all role dashboard settings from localStorage cache
@@ -472,26 +480,35 @@ function parseBackendDto(dto: BackendDashboardDto): RoleDashboardSetting {
     showCustomerChart: dto.showCustomerChart === true || (dto.showCustomerChart as any) === 'true',
     showInventoryChart: dto.showInventoryChart === true || (dto.showInventoryChart as any) === 'true',
     showSystemMonitor: dto.showSystemMonitor === true || (dto.showSystemMonitor as any) === 'true',
+    showFinanceSummary:
+      dto.showFinanceSummary === undefined || dto.showFinanceSummary === null
+        ? true
+        : dto.showFinanceSummary === true || (dto.showFinanceSummary as any) === 'true',
   };
 }
 
 // Fetch dashboard setting from backend API with localStorage fallback
-export async function fetchRoleDashboardSettingApi(roleName: string): Promise<RoleDashboardSetting> {
+export async function fetchRoleDashboardSettingApi(
+  roleName?: string | null,
+  targetRoleName?: string | null
+): Promise<RoleDashboardSetting> {
+  const effectiveKey = (targetRoleName || roleName || 'Admin').trim();
   try {
     const res = await apiService.get<RestResponse<BackendDashboardDto>>('api/v1/dashboard-settings', {
-      headers: getAuthHeaders()
+      headers: getAuthHeaders(),
+      ...(targetRoleName ? { params: { roleName: targetRoleName } } : {}),
     });
 
     if (res.success && res.response?.data) {
       const parsed = parseBackendDto(res.response.data);
-      saveDashboardSettingForRole(roleName, parsed);
+      saveDashboardSettingForRole(effectiveKey, parsed);
       return parsed;
     }
   } catch (err) {
-    console.warn(`Backend fetch failed for role "${roleName}", using local cache fallback:`, err);
+    console.warn(`Backend fetch failed for role "${effectiveKey}", using local cache fallback:`, err);
   }
 
-  return getDashboardSettingForRole(roleName);
+  return getDashboardSettingForRole(effectiveKey);
 }
 
 // Save dashboard setting to backend API and local storage
@@ -522,6 +539,7 @@ export async function saveRoleDashboardSettingApi(setting: RoleDashboardSetting)
     showCustomerChart: Boolean(updatedSetting.showCustomerChart),
     showInventoryChart: Boolean(updatedSetting.showInventoryChart),
     showSystemMonitor: Boolean(updatedSetting.showSystemMonitor),
+    showFinanceSummary: updatedSetting.showFinanceSummary !== false,
   };
 
   try {
@@ -618,13 +636,36 @@ export function resolveRoleOrder(roleName?: string | null): number {
 }
 
 /**
+ * Fetch the logged-in user's real role & DB roleOrder from backend.
+ */
+export async function fetchCallerRoleInfo(): Promise<ConfigurableRole | null> {
+  try {
+    const res = await apiService.get<RestResponse<ConfigurableRole>>('api/v1/dashboard-settings/caller-role', {
+      headers: getAuthHeaders(),
+    });
+    if (res.success && res?.response?.code === 0 && res?.response?.data) {
+      return res.response.data;
+    }
+  } catch (err) {
+    console.warn('Could not fetch caller role order from backend:', err);
+  }
+  return null;
+}
+
+/**
  * Fetch roles according to role order hierarchy:
  * - Order 1 (Super Admin): Allowed dropdown of Order 1 and Order 2 roles
  * - Order 2 (Admin): Allowed dropdown of Order 3 roles (less than Admin)
  * - Order 3: None / restricted
  */
-export async function fetchConfigurableRoles(callerRoleName?: string | null): Promise<ConfigurableRole[]> {
-  const callerOrder = resolveRoleOrder(callerRoleName);
+export async function fetchConfigurableRoles(
+  callerRoleName?: string | null,
+  callerOrderOverride?: number | null
+): Promise<ConfigurableRole[]> {
+  const callerOrder =
+    callerOrderOverride !== undefined && callerOrderOverride !== null
+      ? callerOrderOverride
+      : resolveRoleOrder(callerRoleName);
 
   // 1. Attempt backend API first
   try {
@@ -632,23 +673,18 @@ export async function fetchConfigurableRoles(callerRoleName?: string | null): Pr
       headers: getAuthHeaders(),
     });
     const responseData = res?.response?.data;
-    if (res.success && Array.isArray(responseData) && responseData.length > 0) {
-      return responseData; // TypeScript now knows for sure this is a non-empty array
+    if (res.success && res?.response?.code === 0 && Array.isArray(responseData)) {
+      return responseData;
     }
   } catch (err) {
     console.warn('Backend API /api/v1/dashboard-settings/roles unreachable, applying frontend order filter:', err);
   }
 
-  // 2. Fallback: Query system roles and filter according to caller role order
+  // 2. Fallback: Query active organization roles and filter according to caller role order
   const allowedTargetOrders = callerOrder === 1 ? [1, 2] : callerOrder === 2 ? [3] : [];
-
-  const defaultPresets: ConfigurableRole[] = [
-    { id: 1, name: 'Super Admin', description: 'Super Administrator', roleOrder: 1, roleCategory: 'Order 1: Super Admin' },
-    { id: 2, name: 'Admin', description: 'Administrator', roleOrder: 2, roleCategory: 'Order 2: Admin' },
-    { id: 3, name: 'Manager', description: 'Store / Inventory Manager', roleOrder: 3, roleCategory: 'Order 3: Less than Admin' },
-    { id: 4, name: 'Cashier', description: 'Sales Cashier', roleOrder: 3, roleCategory: 'Order 3: Less than Admin' },
-    { id: 5, name: 'Staff', description: 'Store Staff', roleOrder: 3, roleCategory: 'Order 3: Less than Admin' },
-  ];
+  if (allowedTargetOrders.length === 0) {
+    return [];
+  }
 
   try {
     const apiRoles: Role[] = await fetchRoles();
@@ -668,13 +704,11 @@ export async function fetchConfigurableRoles(callerRoleName?: string | null): Pr
         }
       });
 
-      if (result.length > 0) {
-        return result.sort((a, b) => a.roleOrder - b.roleOrder);
-      }
+      return result.sort((a, b) => a.roleOrder - b.roleOrder);
     }
   } catch (e) {
-    console.warn('Could not fetch roles from role service, using preset list:', e);
+    console.warn('Could not fetch roles from role service:', e);
   }
 
-  return defaultPresets.filter((p) => allowedTargetOrders.includes(p.roleOrder));
+  return [];
 }

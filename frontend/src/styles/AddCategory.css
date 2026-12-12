@@ -1,19 +1,25 @@
 .add-category-page-wrapper {
-  display: flex;
+  display: block;
   min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  overflow-x: clip;
 }
 
 .add-category-container {
-  flex: 1;
-  padding-top: 40px;
+  width: 100%;
+  padding: 80px 32px 60px 32px;
   min-height: 100vh;
-  background: #f8f9fa;
+  min-height: 100dvh;
+  background: var(--app-bg-color, #f8f9fa);
+  box-sizing: border-box;
 }
 
 .add-category-card {
-  max-width: 600px;
-  margin: 0 auto;
-  padding: 2rem;
+  max-width: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
 }
 
 .add-category-title {
@@ -159,8 +165,12 @@
 
 /* Responsive Design */
 @media (max-width: 768px) {
+  .add-category-container {
+    padding: 72px 1rem 2rem 1rem;
+  }
+
   .add-category-card {
-    padding: 1rem;
+    padding: 0;
   }
   
   .add-category-form {

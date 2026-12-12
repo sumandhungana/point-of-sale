@@ -3,6 +3,11 @@ import type { Loan } from '@/features/services/loanService';
 import { fetchAllLoans } from '@/features/services/loanService';
 import type { GetAllMember } from '@/features/services/organizationService';
 import { formatSystemCurrency, formatSystemDate } from '@/features/services/appSettingService';
+import {
+  isStoredSuperAdmin,
+  hasStoredModule,
+  hasStoredAnyPermission,
+} from '@/core/rbac/usePermission';
 
 export interface AppNotification {
   id: string;
@@ -153,6 +158,10 @@ export const invalidateNotificationCache = (): void => {
  * Does not include notifications for other members or other organizations.
  */
 export const fetchAllAppNotifications = async (forceRefresh: boolean = false): Promise<AppNotification[]> => {
+  if (!localStorage.getItem('authToken')) {
+    return [];
+  }
+
   const activeMemberId = Number(localStorage.getItem('selectedKhataBookId')) || undefined;
   const activeMemberName =
     localStorage.getItem('companyName') ||
@@ -170,9 +179,18 @@ export const fetchAllAppNotifications = async (forceRefresh: boolean = false): P
 
   // Rental items module does not use product inventory; skip All Products API call
   const isRentalRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/rental');
+  const canFetchProducts =
+    isStoredSuperAdmin() ||
+    hasStoredModule('product') ||
+    hasStoredModule('inventory') ||
+    hasStoredAnyPermission(['product:all', 'product:single']);
+  const canFetchLoans =
+    isStoredSuperAdmin() ||
+    hasStoredModule('loan') ||
+    hasStoredAnyPermission(['loan:list', 'loan:all']);
 
-  // 1. Low Stock Alerts for current logged-in member only
-  if (!isRentalRoute) {
+  // 1. Low Stock Alerts for current logged-in member only (only if product permission is granted)
+  if (!isRentalRoute && canFetchProducts) {
     try {
       const items = await getProduct();
       const itemsList = Array.isArray(items)
@@ -210,19 +228,21 @@ export const fetchAllAppNotifications = async (forceRefresh: boolean = false): P
     }
   }
 
-  // 2. Active Loan EMI notifications for current logged-in member only
-  try {
-    const loans = await fetchAllLoans();
-    if (Array.isArray(loans) && loans.length > 0) {
-      const loanNotifs = getLoanNotifications(loans).map((n) => ({
-        ...n,
-        memberId: activeMemberId,
-        memberName: activeMemberName,
-      }));
-      notifications.push(...loanNotifs);
+  // 2. Active Loan EMI notifications for current logged-in member only (only if loan permission is granted)
+  if (canFetchLoans) {
+    try {
+      const loans = await fetchAllLoans();
+      if (Array.isArray(loans) && loans.length > 0) {
+        const loanNotifs = getLoanNotifications(loans).map((n) => ({
+          ...n,
+          memberId: activeMemberId,
+          memberName: activeMemberName,
+        }));
+        notifications.push(...loanNotifs);
+      }
+    } catch (err) {
+      // Silently skip if loan service is not active
     }
-  } catch (err) {
-    // Silently skip if loan service is not active
   }
 
   // Sort newest first

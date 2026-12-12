@@ -13,8 +13,6 @@ import {
     ListCard,
     ListAvatar,
     ListBadge,
-    ListAmount,
-    ListCardButton,
     ListAddButton,
 } from '@/components/list/ListPage';
 import {
@@ -88,12 +86,12 @@ const toForm = (member: UserBasedAllMember): KhataBookFormState => ({
 const BusinessSetting: React.FC = () => {
     const navigate = useNavigate();
     const { formatDate } = useAppSettings();
-    const { hasPermission } = usePermission();
+    const { hasPermission, isOwnKhataBookOnly } = usePermission();
 
-    const canOnboard = hasPermission('ownKhataBook:onboarding');
-    const canEdit = hasPermission('ownKhataBook:update');
-    const canDelete = hasPermission('ownKhataBook:delete');
-    const canSwitch = hasPermission('ownKhataBook:switch');
+    const canOnboard = !isOwnKhataBookOnly && hasPermission('ownKhataBook:onboarding');
+    const canEdit = !isOwnKhataBookOnly && hasPermission('ownKhataBook:update');
+    const canDelete = !isOwnKhataBookOnly && hasPermission('ownKhataBook:delete');
+    const canSwitch = !isOwnKhataBookOnly && hasPermission('ownKhataBook:switch');
 
     const [khataBooks, setKhataBooks] = useState<UserBasedAllMember[]>([]);
     const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null);
@@ -465,103 +463,84 @@ const BusinessSetting: React.FC = () => {
                     }
                 />
             ) : (
-                <ListContainer>
-                    {filteredAndSortedKhataBooks.map((kb) => {
-                        const access = getAccessState(kb);
-                        const latestTimestamp = kb.updatedAt || kb.createdAt;
+                <div className="bs-list-wrap">
+                    <ListContainer>
+                        {filteredAndSortedKhataBooks.map((kb) => {
+                            const access = getAccessState(kb);
+                            const latestTimestamp = kb.updatedAt || kb.createdAt;
 
-                        return (
-                            <ListCard
-                                key={kb.id}
-                                onClick={() => setViewingKhataBook(kb)}
-                                tooltip="Click to view KhataBook details"
-                                avatar={<ListAvatar name={kb.organizationName || 'K'} />}
-                                title={kb.organizationName || 'Unnamed KhataBook'}
-                                idBadge={`KHATA-${kb.id}`}
-                                badges={
-                                    <>
-                                        {access.isCurrentSelected && (
-                                            <ListBadge tone="green" title="Currently active organization">
-                                                Active
-                                            </ListBadge>
-                                        )}
-                                        {access.isOwnKhataBook ? (
-                                            <ListBadge tone="blue" title="Created via Create Your Own KhataBook">
-                                                Own KhataBook
-                                            </ListBadge>
-                                        ) : (
-                                            <ListBadge
-                                                tone="purple"
-                                                title="Onboarded via Super Admin or Self-Registration"
+                            return (
+                                <ListCard
+                                    key={kb.id}
+                                    onClick={() => setViewingKhataBook(kb)}
+                                    tooltip={
+                                        access.editable
+                                            ? 'Click to view, edit, or delete KhataBook'
+                                            : 'Locked • Click to view KhataBook details'
+                                    }
+                                    avatar={<ListAvatar name={kb.organizationName || 'K'} />}
+                                    title={kb.organizationName || 'Unnamed KhataBook'}
+                                    idBadge={`KHATA-${kb.id}`}
+                                    badges={
+                                        <>
+                                            {access.isOwnKhataBook ? (
+                                                <ListBadge tone="blue" title="Created via Create Your Own KhataBook">
+                                                    Own KhataBook
+                                                </ListBadge>
+                                            ) : (
+                                                <ListBadge
+                                                    tone="purple"
+                                                    title="Onboarded via Super Admin or Self-Registration"
+                                                >
+                                                    Primary Organization
+                                                </ListBadge>
+                                            )}
+                                            {!access.editable && (
+                                                <ListBadge tone="amber" title={access.lockReason}>
+                                                    <i className="bi bi-lock-fill" /> Locked
+                                                </ListBadge>
+                                            )}
+                                        </>
+                                    }
+                                    meta={[
+                                        {
+                                            icon: 'bi-geo-alt',
+                                            text: `${kb.organizationAddress || 'N/A'}${
+                                                kb.organizationContactNumber
+                                                    ? ` • ${kb.organizationContactNumber}`
+                                                    : ''
+                                            }`,
+                                        },
+                                        {
+                                            icon: 'bi-clock',
+                                            text: getRelativeTime(latestTimestamp, 'Recently'),
+                                        },
+                                    ]}
+                                    right={
+                                        <div className="bs-metrics-group">
+                                            <div className="bs-metric-box type-box">
+                                                <span className="bs-metric-label">Org Type:</span>
+                                                <span className="bs-metric-value">
+                                                    {kb.organizationType || 'Standard'}
+                                                </span>
+                                            </div>
+                                            <div
+                                                className={`bs-metric-box ${
+                                                    access.isCurrentSelected ? 'status-box' : 'linked-box'
+                                                }`}
                                             >
-                                                Primary Organization
-                                            </ListBadge>
-                                        )}
-                                        {!access.editable && (
-                                            <ListBadge tone="amber" title={access.lockReason}>
-                                                <i className="bi bi-lock-fill" /> Locked
-                                            </ListBadge>
-                                        )}
-                                    </>
-                                }
-                                meta={[
-                                    {
-                                        icon: 'bi-telephone',
-                                        text: kb.organizationContactNumber || 'No phone number',
-                                    },
-                                    {
-                                        icon: 'bi-geo-alt',
-                                        text:
-                                            [kb.organizationAddress, kb.branch].filter(Boolean).join(' • ') ||
-                                            'No address provided',
-                                    },
-                                    {
-                                        icon: 'bi-clock',
-                                        text: getRelativeTime(latestTimestamp, 'Recently'),
-                                    },
-                                ]}
-                                right={
-                                    <ListAmount
-                                        label={kb.branch ? `Branch: ${kb.branch}` : 'Type'}
-                                        value={kb.organizationType || 'Business'}
-                                        tone="info"
-                                    />
-                                }
-                                actions={
-                                    <>
-                                        <ListCardButton
-                                            label="View"
-                                            variant="view"
-                                            icon="bi-eye"
-                                            onClick={() => setViewingKhataBook(kb)}
-                                            title="View KhataBook details"
-                                        />
-                                        {canEdit && (
-                                            <ListCardButton
-                                                label="Edit"
-                                                variant="edit"
-                                                icon="bi-pencil"
-                                                onClick={() => handleOpenEdit(kb)}
-                                                disabled={!access.editable}
-                                                title={access.editable ? 'Edit Own KhataBook' : access.lockReason}
-                                            />
-                                        )}
-                                        {canDelete && (
-                                            <ListCardButton
-                                                label="Delete"
-                                                variant="delete"
-                                                icon="bi-trash"
-                                                onClick={() => handleOpenDelete(kb)}
-                                                disabled={!access.deletable}
-                                                title={access.deletable ? 'Delete Own KhataBook' : access.lockReason}
-                                            />
-                                        )}
-                                    </>
-                                }
-                            />
-                        );
-                    })}
-                </ListContainer>
+                                                <span className="bs-metric-label">Status:</span>
+                                                <span className="bs-metric-value">
+                                                    {access.isCurrentSelected ? 'Active' : 'Linked'}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    }
+                                />
+                            );
+                        })}
+                    </ListContainer>
+                </div>
             )}
 
             {canOnboard && (
@@ -589,8 +568,8 @@ const BusinessSetting: React.FC = () => {
                     const access = getAccessState(viewingKhataBook);
                     return (
                         <div className="bs-detail-wrap">
-                            {!access.editable && (
-                                <FormAlert type="info">
+                            {(!access.editable || !access.deletable) && (
+                                <FormAlert type="warning">
                                     <i className="bi bi-lock-fill me-1" />
                                     {access.lockReason}
                                 </FormAlert>
@@ -671,11 +650,38 @@ const BusinessSetting: React.FC = () => {
                                         Switch to KhataBook
                                     </FormButton>
                                 )}
-                                {canEdit && access.editable && (
+                                {canDelete && (
+                                    <FormButton
+                                        variant="danger"
+                                        icon={access.deletable ? 'bi-trash3' : 'bi-lock-fill'}
+                                        disabled={!access.deletable}
+                                        title={
+                                            access.deletable
+                                                ? 'Move Own KhataBook to Recycle Bin'
+                                                : access.lockReason
+                                        }
+                                        onClick={() => {
+                                            if (!access.deletable) return;
+                                            const target = viewingKhataBook;
+                                            setViewingKhataBook(null);
+                                            handleOpenDelete(target);
+                                        }}
+                                    >
+                                        Delete
+                                    </FormButton>
+                                )}
+                                {canEdit && (
                                     <FormButton
                                         variant="primary"
-                                        icon="bi-pencil"
+                                        icon={access.editable ? 'bi-pencil' : 'bi-lock-fill'}
+                                        disabled={!access.editable}
+                                        title={
+                                            access.editable
+                                                ? 'Edit Own KhataBook'
+                                                : access.lockReason
+                                        }
                                         onClick={() => {
+                                            if (!access.editable) return;
                                             const target = viewingKhataBook;
                                             setViewingKhataBook(null);
                                             handleOpenEdit(target);

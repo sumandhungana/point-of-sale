@@ -4,11 +4,10 @@ import { Sidebar } from '@/components/Sidebar';
 import {
     Loan,
     fetchAllLoans,
-    createLoan,
     CreateLoanPayload,
     InterestType,
+    isFlexibleLoanType,
 } from '@/features/services/loanService';
-import { AddLoanModal } from '../components/AddLoanModal';
 import { EmiCalculatorModal } from '../components/EmiCalculatorModal';
 import { printHtmlContent } from '@/features/inventoryManagement/utils/printInvoice';
 import { usePermission } from '@/core/rbac/usePermission';
@@ -20,7 +19,7 @@ export const LoanManagement: React.FC = () => {
     const { formatCurrency, formatDate } = useAppSettings();
     const { hasPermission, isSuperAdmin, hasModule } = usePermission();
     const canAccessLoan = isSuperAdmin || hasModule('loan') || hasPermission('loan:list');
-    const canCreateLoan = hasPermission('loan:create');
+    const canCreateLoan = hasPermission('loan:create') || hasPermission('loan:add');
 
     const [loans, setLoans] = useState<Loan[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -28,10 +27,8 @@ export const LoanManagement: React.FC = () => {
     const [filterBy, setFilterBy] = useState<string>('');
     const [sortBy, setSortBy] = useState<string>('NEWEST');
 
-    // Modals state (Add Loan + EMI Calculator)
-    const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+    // Modals state (EMI Calculator)
     const [isCalcModalOpen, setIsCalcModalOpen] = useState(false);
-    const [prefilledLoanPayload, setPrefilledLoanPayload] = useState<Partial<CreateLoanPayload> | undefined>(undefined);
 
     const loadData = async (forceRefresh = false) => {
         if (!canAccessLoan) {
@@ -133,18 +130,13 @@ export const LoanManagement: React.FC = () => {
             });
     }, [loans, searchQuery, filterBy, sortBy]);
 
-    const handleCreateLoan = async (payload: CreateLoanPayload) => {
-        await createLoan(payload);
-        await loadData(true);
-    };
-
     const handleApplyFromCalculator = (params: {
         principal: number;
         rate: number;
         tenure: number;
         type: InterestType;
     }) => {
-        setPrefilledLoanPayload({
+        const initialData: Partial<CreateLoanPayload> = {
             principalAmount: params.principal,
             interestRate: params.rate,
             tenureMonths: params.tenure,
@@ -152,8 +144,8 @@ export const LoanManagement: React.FC = () => {
             lenderName: '',
             lenderType: 'BANK',
             startDate: new Date().toISOString().split('T')[0],
-        });
-        setIsAddModalOpen(true);
+        };
+        navigate('/others/loan/add', { state: { initialData } });
     };
 
     const handleExportReport = () => {
@@ -462,7 +454,9 @@ export const LoanManagement: React.FC = () => {
                                             <div className="loan-management-item-meta">
                                                 <i className="bi bi-wallet2" />
                                                 <span>
-                                                    EMI: {formatCurrency(loan.monthlyEmi)} • {loan.interestRate}% ({loan.interestType}) • {loan.tenureMonths}m
+                                                    {isFlexibleLoanType(loan.interestType)
+                                                        ? `Flexible (Pay Anytime) • ${loan.interestRate}% • ${loan.tenureMonths}m`
+                                                        : `EMI: ${formatCurrency(loan.monthlyEmi)} • ${loan.interestRate}% (${loan.interestType}) • ${loan.tenureMonths}m`}
                                                 </span>
                                                 {loan.startDate && (
                                                     <>
@@ -521,24 +515,13 @@ export const LoanManagement: React.FC = () => {
                 <button
                     type="button"
                     className="loan-add-sticky-button"
-                    onClick={() => {
-                        setPrefilledLoanPayload(undefined);
-                        setIsAddModalOpen(true);
-                    }}
+                    onClick={() => navigate('/others/loan/add')}
                     title="Add New Loan"
                 >
                     <span style={{ fontSize: '18px', fontWeight: 'bold', lineHeight: 1 }}>+</span>
                     <span>Add New Loan</span>
                 </button>
             )}
-
-            {/* Add Loan Modal */}
-            <AddLoanModal
-                isOpen={isAddModalOpen}
-                onClose={() => setIsAddModalOpen(false)}
-                onSubmit={handleCreateLoan}
-                initialData={prefilledLoanPayload}
-            />
 
             {/* EMI Calculator Tool Modal */}
             <EmiCalculatorModal

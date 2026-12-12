@@ -41,6 +41,9 @@ import com.puff.tech.onboarding.usecase.member.updateselected.UpdateSelectedMemb
 import com.puff.tech.onboarding.usecase.member.updateselected.UpdateSelectedMemberUCRequest;
 import com.puff.tech.onboarding.usecase.member.updateown.UpdateOwnKhataBookUC;
 import com.puff.tech.onboarding.usecase.member.updateown.UpdateOwnKhataBookUCRequest;
+import com.puff.tech.onboarding.usecase.member.delete.DeleteOrganizationUC;
+import com.puff.tech.onboarding.usecase.member.delete.DeleteOrganizationUCRequest;
+import com.puff.tech.onboarding.usecase.member.delete.DeleteOrganizationUCResponse;
 import com.puff.tech.onboarding.usecase.member.deleteown.DeleteOwnKhataBookUC;
 import com.puff.tech.onboarding.usecase.member.deleteown.DeleteOwnKhataBookUCRequest;
 import com.puff.tech.onboarding.usecase.member.deleteown.DeleteOwnKhataBookUCResponse;
@@ -58,6 +61,7 @@ public class MemberController {
     private final UpdateSelectedMemberUC updateSelectedMemberUC;
     private final UpdateOwnKhataBookUC updateOwnKhataBookUC;
     private final DeleteOwnKhataBookUC deleteOwnKhataBookUC;
+    private final DeleteOrganizationUC deleteOrganizationUC;
 
     public MemberController(GetSelectedMemberUC getSelectedMemberUC,
                             GetUserWiseAllMemberUC getUserWiseAllMemberUC,
@@ -68,10 +72,12 @@ public class MemberController {
                             PatchOrganizationStatusUC patchOrganizationStatusUC,
                             UpdateSelectedMemberUC updateSelectedMemberUC,
                             UpdateOwnKhataBookUC updateOwnKhataBookUC,
-                            DeleteOwnKhataBookUC deleteOwnKhataBookUC) {
+                            DeleteOwnKhataBookUC deleteOwnKhataBookUC,
+                            DeleteOrganizationUC deleteOrganizationUC) {
         this.updateSelectedMemberUC = updateSelectedMemberUC;
         this.updateOwnKhataBookUC = updateOwnKhataBookUC;
         this.deleteOwnKhataBookUC = deleteOwnKhataBookUC;
+        this.deleteOrganizationUC = deleteOrganizationUC;
         this.getSelectedMemberUC = getSelectedMemberUC;
         this.getUserWiseAllMemberUC = getUserWiseAllMemberUC;
         this.userRegistrationUseCase = userRegistrationUseCase;
@@ -208,5 +214,15 @@ public class MemberController {
         return patchOrganizationStatusUC.execute(mergedRequest)
                 .map(RestResponse::success)
                 .onErrorResume(err -> Mono.just(RestResponse.error("Failed to update organization status: " + err.getLocalizedMessage())));
+    }
+
+    @Secured(permissions = {Permission.ORGANIZATION_DELETE, Permission.ORGANIZATION_ACTIVE, Permission.ORGANIZATION_REGISTRATION})
+    @Delete("/{id}")
+    public Mono<RestResponse<DeleteOrganizationUCResponse>> deleteOrganization(@PathVariable Long id) {
+        return deleteOrganizationUC.execute(new DeleteOrganizationUCRequest(id))
+                .map(RestResponse::success)
+                .onErrorResume(err -> Mono.just(RestResponse.error(
+                        err.getMessage() != null ? err.getMessage() : "Failed to delete organization"
+                )));
     }
 }

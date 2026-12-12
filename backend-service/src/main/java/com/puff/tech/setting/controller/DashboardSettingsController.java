@@ -2,6 +2,7 @@ package com.puff.tech.setting.controller;
 
 import com.puff.tech.core.responses.RestResponse;
 import com.puff.tech.security.Secured;
+import com.puff.tech.setting.usecase.GetCallerRoleInfoUseCase;
 import com.puff.tech.setting.usecase.GetConfigurableRolesUseCase;
 import com.puff.tech.setting.usecase.GetDashboardSettingsUseCase;
 import com.puff.tech.setting.usecase.ResetDashboardSettingsUseCase;
@@ -25,16 +26,19 @@ public class DashboardSettingsController {
     private final UpdateDashboardSettingsUseCase updateDashboardSettingsUseCase;
     private final ResetDashboardSettingsUseCase resetDashboardSettingsUseCase;
     private final GetConfigurableRolesUseCase getConfigurableRolesUseCase;
+    private final GetCallerRoleInfoUseCase getCallerRoleInfoUseCase;
 
     @Inject
     public DashboardSettingsController(GetDashboardSettingsUseCase getDashboardSettingsUseCase,
                                       UpdateDashboardSettingsUseCase updateDashboardSettingsUseCase,
                                       ResetDashboardSettingsUseCase resetDashboardSettingsUseCase,
-                                      GetConfigurableRolesUseCase getConfigurableRolesUseCase) {
+                                      GetConfigurableRolesUseCase getConfigurableRolesUseCase,
+                                      GetCallerRoleInfoUseCase getCallerRoleInfoUseCase) {
         this.getDashboardSettingsUseCase = getDashboardSettingsUseCase;
         this.updateDashboardSettingsUseCase = updateDashboardSettingsUseCase;
         this.resetDashboardSettingsUseCase = resetDashboardSettingsUseCase;
         this.getConfigurableRolesUseCase = getConfigurableRolesUseCase;
+        this.getCallerRoleInfoUseCase = getCallerRoleInfoUseCase;
     }
 
     /**
@@ -52,12 +56,23 @@ public class DashboardSettingsController {
     }
 
     /**
-     * Fetch dashboard configuration for a specific role
+     * Fetch the logged-in user's resolved role & DB roleOrder for Dashboard Settings authorization
+     */
+    @Secured
+    @Get("/caller-role")
+    public Mono<RestResponse<RoleOrderDto>> getCallerRoleInfo() {
+        return getCallerRoleInfoUseCase.execute(new GetCallerRoleInfoUseCase.Request())
+                .map(RestResponse::success)
+                .onErrorResume(err -> Mono.just(RestResponse.error("Failed to resolve caller role: " + err.getMessage())));
+    }
+
+    /**
+     * Fetch dashboard configuration for the requested role or caller's own role
      */
     @Secured
     @Get
-    public Mono<RestResponse<DashboardSettingUCDto>> getSettings() {
-        return getDashboardSettingsUseCase.execute(new GetDashboardSettingUCRequest())
+    public Mono<RestResponse<DashboardSettingUCDto>> getSettings(@QueryValue @Nullable String roleName) {
+        return getDashboardSettingsUseCase.execute(new GetDashboardSettingUCRequest(roleName))
                 .map(RestResponse::success)
                 .onErrorResume(err -> Mono.just(RestResponse.error("Failed to fetch dashboard settings: " + err.getMessage())));
     }

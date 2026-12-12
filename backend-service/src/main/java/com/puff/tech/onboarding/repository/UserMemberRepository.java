@@ -16,6 +16,9 @@ public interface UserMemberRepository  extends ReactiveStreamsCrudRepository<Use
     @Join(value = "member", type = Join.Type.FETCH)
     Mono<UserMemberEntity> findByUser(UserInfoEntity user);
 
+    @Join(value = "member", type = Join.Type.FETCH)
+    Flux<UserMemberEntity> findByUserOrderByIdAsc(UserInfoEntity user);
+
     @Join(value = "user", type = Join.Type.FETCH)
     @Join(value = "member", type = Join.Type.FETCH)
     Mono<UserMemberEntity> findByUserIdAndMemberId(Long userId, Long memberId);

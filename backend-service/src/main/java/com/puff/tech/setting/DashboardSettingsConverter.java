@@ -40,6 +40,7 @@ public class DashboardSettingsConverter {
                 .showCustomerChart(entity.getShowCustomerChart())
                 .showInventoryChart(entity.getShowInventoryChart())
                 .showSystemMonitor(entity.getShowSystemMonitor())
+                .showFinanceSummary(entity.getShowFinanceSummary() != null ? entity.getShowFinanceSummary() : true)
                 .updatedBy(entity.getUpdatedBy())
                 .createdAt(entity.getCreatedAt())
                 .updatedAt(entity.getUpdatedAt())
@@ -67,6 +68,7 @@ public class DashboardSettingsConverter {
                 .showCustomerChart(true)
                 .showInventoryChart(isAdminTier)
                 .showSystemMonitor(isAdminTier)
+                .showFinanceSummary(true)
                 .updatedBy("system")
                 .build();
     }

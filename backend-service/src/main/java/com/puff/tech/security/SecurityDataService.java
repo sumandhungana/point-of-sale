@@ -2,7 +2,10 @@ package com.puff.tech.security;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.puff.tech.onboarding.repository.UserInfoEntity;
+import com.puff.tech.onboarding.repository.UserInfoRepository;
 import com.puff.tech.onboarding.repository.UserMemberRepository;
+import com.puff.tech.onboarding.service.OwnKhataBookAccessService;
 import com.puff.tech.usermanagement.enums.Permission;
 import com.puff.tech.usermanagement.repository.UserPermissionEntity;
 import com.puff.tech.usermanagement.repository.UserPermissionRepository;
@@ -17,8 +20,9 @@ import java.util.stream.Collectors;
 @Singleton
 public class SecurityDataService {
 
-private final UserRoleRepository userRoleRepository;
+    private final UserRoleRepository userRoleRepository;
     private final UserPermissionRepository userPermissionRepository;
+    private final UserInfoRepository userInfoRepository;
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private static final Long ADMIN_ROLE_ID = 1L;
     private static final int SUPER_ADMIN_ROLE_ORDER = 1; // Super Admin role is default created
@@ -31,64 +35,98 @@ private final UserRoleRepository userRoleRepository;
             .collect(Collectors.toUnmodifiableSet());
 
     @Inject
-    public SecurityDataService(UserRoleRepository userRoleRepository, UserPermissionRepository userPermissionRepository, UserMemberRepository userMemberRepository) {
+    public SecurityDataService(UserRoleRepository userRoleRepository,
+                               UserPermissionRepository userPermissionRepository,
+                               UserMemberRepository userMemberRepository,
+                               UserInfoRepository userInfoRepository) {
         this.userRoleRepository = userRoleRepository;
         this.userPermissionRepository = userPermissionRepository;
         this.userMemberRepository = userMemberRepository;
+        this.userInfoRepository = userInfoRepository;
     }
 
     public Mono<RolePermissionDetails> fetchSecurityDetails(Long roleId, String permissionIdsStr, Long memberId, String userId) {
-        if (roleId == null) {
+        if (roleId == null || userId == null || userId.isBlank()) {
+            return Mono.empty();
+        }
+
+        long parsedUserId;
+        try {
+            parsedUserId = Long.parseLong(userId.trim());
+        } catch (NumberFormatException e) {
             return Mono.empty();
         }
 
         int intRoleId = roleId.intValue();
         List<Integer> permissionIds = parsePermissionIds(permissionIdsStr);
-        Mono<RolePermissionDetails> roleMono = userRoleRepository.findById(intRoleId)
-                .flatMap(userRole -> {
-                    boolean isActive = "ACTIVE".equalsIgnoreCase(userRole.getStatus());
-                    RolePermissionDetails details = new RolePermissionDetails(userRole.getName(), null, isActive);
 
-                    int roleOrder = userRole.getRoleOrder();
+        Mono<UserInfoEntity> userMono = Mono.from(userInfoRepository.findById(parsedUserId))
+                .filter(u -> Boolean.TRUE.equals(u.getEnable()));
 
-                    // 1. Admin path: check existence, filter true, map to details
-                    Mono<RolePermissionDetails> adminPath = Mono.just(roleOrder)
-                            .filter(order -> order == ADMIN_ROLE)
-                            .flatMap(order -> userMemberRepository.existsByUserIdAndMemberId(Long.parseLong(userId), memberId))
-                            .filter(Boolean::booleanValue)
-                            .map(exists -> details);
+        return userMono.flatMap(userInfo -> {
+            boolean ownKhataBookOnly = Boolean.TRUE.equals(userInfo.getOwnKhataBookOnly());
 
-                    // 2. Standard role path (Super Admin or Standard User)
-                    Mono<RolePermissionDetails> standardRolePath = Mono.just(roleOrder)
-                            .filter(order -> order == SUPER_ADMIN_ROLE_ORDER || order == USER_ROLE)
-                            .map(order -> order == SUPER_ADMIN_ROLE_ORDER
-                                    ? new RolePermissionDetails(details.roleName(), ALL_PERMISSIONS, details.enabled())
-                                    : details);
+            Mono<RolePermissionDetails> roleMono = userRoleRepository.findById(intRoleId)
+                    .flatMap(userRole -> {
+                        boolean isActive = "ACTIVE".equalsIgnoreCase(userRole.getStatus());
+                        RolePermissionDetails details = new RolePermissionDetails(userRole.getName(), null, isActive);
 
-                    // Chain paths using switchIfEmpty
-                    return adminPath.switchIfEmpty(standardRolePath);
-                });
+                        int roleOrder = userRole.getRoleOrder() != null ? userRole.getRoleOrder() : USER_ROLE;
 
-        // 2. Fetch Permissions using UserPermissionRepository based on roleId and permissionIds
-        Mono<Set<String>> permissionsMono = fetchPermissions(intRoleId, permissionIds);
+                        if (ownKhataBookOnly) {
+                            // Own-KhataBook-only users are strictly bound to their assigned KhataBook member
+                            // and never escalated to Super Admin global permissions.
+                            if (memberId == null) {
+                                return Mono.empty();
+                            }
+                            return userMemberRepository.existsByUserIdAndMemberId(parsedUserId, memberId)
+                                    .filter(Boolean::booleanValue)
+                                    .map(exists -> details);
+                        }
 
-        // 3. Zip results into RolePermissionDetails
-        return Mono.zip(roleMono, permissionsMono)
-                .map(tuple -> {
-                    RolePermissionDetails details = tuple.getT1();
-                    Set<String> permissions = tuple.getT2();
-                    if (details.permissions() != null && !details.permissions().isEmpty()) {
-                        Set<String> merged = new HashSet<>(permissions);
-                        merged.addAll(details.permissions());
-                        permissions = merged;
-                    }
+                        // 1. Admin path: check existence, filter true, map to details
+                        Mono<RolePermissionDetails> adminPath = Mono.just(roleOrder)
+                                .filter(order -> order == ADMIN_ROLE)
+                                .flatMap(order -> userMemberRepository.existsByUserIdAndMemberId(parsedUserId, memberId))
+                                .filter(Boolean::booleanValue)
+                                .map(exists -> details);
 
-                    return new RolePermissionDetails(
-                            details.roleName(),
-                            permissions,
-                            details.enabled()
-                    );
-                });
+                        // 2. Standard role path (Super Admin or Standard User)
+                        Mono<RolePermissionDetails> standardRolePath = Mono.just(roleOrder)
+                                .filter(order -> order == SUPER_ADMIN_ROLE_ORDER || order >= USER_ROLE)
+                                .map(order -> order == SUPER_ADMIN_ROLE_ORDER
+                                        ? new RolePermissionDetails(details.roleName(), ALL_PERMISSIONS, details.enabled())
+                                        : details);
+
+                        // Chain paths using switchIfEmpty
+                        return adminPath.switchIfEmpty(standardRolePath);
+                    });
+
+            // 2. Fetch Permissions using UserPermissionRepository based on roleId and permissionIds
+            Mono<Set<String>> permissionsMono = fetchPermissions(intRoleId, permissionIds);
+
+            // 3. Zip results into RolePermissionDetails
+            return Mono.zip(roleMono, permissionsMono)
+                    .map(tuple -> {
+                        RolePermissionDetails details = tuple.getT1();
+                        Set<String> permissions = tuple.getT2();
+                        if (details.permissions() != null && !details.permissions().isEmpty()) {
+                            Set<String> merged = new HashSet<>(permissions);
+                            merged.addAll(details.permissions());
+                            permissions = merged;
+                        }
+
+                        if (ownKhataBookOnly) {
+                            permissions = OwnKhataBookAccessService.filterPermissionsForOwnKhataBookOnly(permissions);
+                        }
+
+                        return new RolePermissionDetails(
+                                details.roleName(),
+                                permissions,
+                                details.enabled()
+                        );
+                    });
+        });
     }
 
     private Mono<Set<String>> fetchPermissions(int roleId, List<Integer> permissionIds) {

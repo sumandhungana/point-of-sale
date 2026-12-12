@@ -12,6 +12,7 @@ interface RestResponse<T> {
 export interface RoleResponse{
   id:number;
   name:string;
+  roleOrder?: number;
 }
 
 export async function getRoles(): Promise<RoleResponse[]> {
@@ -37,6 +38,7 @@ export async function getRoles(): Promise<RoleResponse[]> {
   return rawList.map((role) => ({
     id: role.id ?? role.roleId ?? role.role_id,
     name: role.name,
+    roleOrder: role.roleOrder ?? role.role_order,
   }));
 }
 

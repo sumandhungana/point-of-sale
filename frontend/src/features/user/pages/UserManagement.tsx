@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     ListPageLayout,
     ListToolbar,
+    ListToolbarButton,
     ListStats,
     ListError,
     ListLoading,
@@ -10,13 +12,21 @@ import {
     ListCard,
     ListAvatar,
     ListBadge,
-    ListCardButton,
     ListAddButton,
 } from '@/components/list/ListPage';
-import { User, fetchUsers, addUser, deleteUser, AddUserRequest } from '../../services/userService';
+import {
+    User,
+    fetchUsers,
+    addUser,
+    updateUser,
+    deleteUser,
+    AddUserRequest,
+} from '../../services/userService';
 import { fetchRoles, Role } from '@/features/services/permissionService';
 import { getAllOrganization, GetAllMember } from '@/features/services/organizationService';
-import ViewUserModal from '../components/ViewUserModal';
+import { useAuth } from '@/core/auth/AuthContext';
+import { usePermission } from '@/core/rbac/usePermission';
+import ConfirmationModal from '@/components/ConfirmationModal';
 import { getRelativeTime } from '@/utils/relativeTime';
 import { toast } from 'react-toastify';
 import {
@@ -30,10 +40,29 @@ import {
     FormActions,
     fieldClass,
 } from '@/components/form/FormPage';
-// Still needed by ViewUserModal (modal-overlay / modal-content / view-* classes)
 import '@/styles/UserManagement.css';
 
 export const UserManagement: React.FC = () => {
+    const navigate = useNavigate();
+    const { user: currentAuthUser } = useAuth();
+    const { hasPermission, hasAnyPermission } = usePermission();
+
+    const canAddUser = hasPermission('user:create');
+    const canViewUser = hasAnyPermission(['user:single', 'user:list']);
+    const canEditUser = hasPermission('user:update');
+    const canDeleteUser = hasPermission('user:delete');
+    const canOpenRecycleBin = hasAnyPermission([
+        'recycleBin:view',
+        'user:delete',
+        'user:list',
+    ]);
+
+    const currentUserId = useMemo(() => {
+        if (!currentAuthUser?.id) return null;
+        const parsed = Number(currentAuthUser.id);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }, [currentAuthUser]);
+
     const [users, setUsers] = useState<User[]>([]);
     const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
     const [organizations, setOrganizations] = useState<GetAllMember[]>([]);
@@ -52,6 +81,7 @@ export const UserManagement: React.FC = () => {
     const [phoneNumber, setPhoneNumber] = useState<string>('');
     const [roleId, setRoleId] = useState<number | string>('');
     const [status, setStatus] = useState<boolean>(true);
+    const [modalError, setModalError] = useState<string>('');
 
     // Expandable Password Form State
     const [isPasswordExpanded, setIsPasswordExpanded] = useState<boolean>(true);
@@ -63,7 +93,10 @@ export const UserManagement: React.FC = () => {
 
     // View User Details State
     const [viewingUser, setViewingUser] = useState<User | null>(null);
-    const [isViewModalOpen, setIsViewModalOpen] = useState<boolean>(false);
+
+    // Delete Confirmation Modal State (Soft delete -> Recycle Bin)
+    const [deletingUser, setDeletingUser] = useState<User | null>(null);
+    const [isDeleting, setIsDeleting] = useState<boolean>(false);
 
     useEffect(() => {
         void loadData();
@@ -76,8 +109,8 @@ export const UserManagement: React.FC = () => {
             const memberIdParam = selectedOrgFilter ? Number(selectedOrgFilter) : undefined;
             const [fetchedUsers, fetchedRoles, fetchedOrgs] = await Promise.all([
                 fetchUsers(memberIdParam),
-                fetchRoles(),
-                getAllOrganization(),
+                fetchRoles().catch(() => [] as Role[]),
+                getAllOrganization().catch(() => [] as GetAllMember[]),
             ]);
             setUsers(fetchedUsers || []);
             setAvailableRoles(fetchedRoles || []);
@@ -102,11 +135,32 @@ export const UserManagement: React.FC = () => {
         setIsPasswordExpanded(true);
         setShowPassword(false);
         setShowConfirmPassword(false);
-        setError('');
+        setModalError('');
         setIsModalOpen(true);
     };
 
+    const getUserAccess = (u: User) => {
+        const uid = u.id || u.userId;
+        const isCurrentUser = currentUserId !== null && uid === currentUserId;
+        const isMainUser = u.mainUser === true;
+        const editable = isMainUser ? false : u.editable !== false;
+        const deletable = isMainUser || isCurrentUser ? false : u.deletable !== false;
+        const lockReason =
+            u.lockReason ||
+            (isMainUser
+                ? 'Main user is locked and cannot be edited or deleted. Only created users can be edited or deleted.'
+                : isCurrentUser
+                  ? 'Cannot move your own currently logged-in account to Recycle Bin.'
+                  : '');
+        return { isMainUser, isCurrentUser, editable, deletable, lockReason };
+    };
+
     const handleOpenEditModal = (user: User) => {
+        const access = getUserAccess(user);
+        if (!access.editable) {
+            toast.warning(access.lockReason || 'Main user is locked and cannot be edited.');
+            return;
+        }
         setEditingUserId(user.id || user.userId);
         setUserName(user.userName);
         setEmail(user.email);
@@ -119,69 +173,72 @@ export const UserManagement: React.FC = () => {
         setPassword('');
         setConfirmPassword('');
         setIsPasswordExpanded(false);
-        setError('');
+        setShowPassword(false);
+        setShowConfirmPassword(false);
+        setModalError('');
         setIsModalOpen(true);
     };
 
     const handleOpenViewModal = (user: User) => {
+        if (!canViewUser) return;
         setViewingUser(user);
-        setIsViewModalOpen(true);
     };
 
-    const handleCloseViewModal = () => {
-        setIsViewModalOpen(false);
-        setViewingUser(null);
-    };
+    const handleConfirmDelete = async () => {
+        if (!deletingUser) return;
+        const uid = deletingUser.id || deletingUser.userId;
+        const displayName = deletingUser.userName || (deletingUser as any).fullName || deletingUser.email || 'User';
 
-    const handleDeleteUser = async (userId: number, name: string) => {
-        if (!window.confirm(`Are you sure you want to remove user "${name}"?`)) {
-            return;
-        }
-
-        setError('');
+        setIsDeleting(true);
         try {
-            await deleteUser(userId);
-            toast.success(`User "${name}" removed successfully.`);
-            await loadData();
+            const res = await deleteUser(uid);
+            setUsers((prev) => prev.filter((item) => (item.id || item.userId) !== uid));
+            if (viewingUser && (viewingUser.id || viewingUser.userId) === uid) {
+                setViewingUser(null);
+            }
+            toast.success(res.message || `User "${displayName}" moved to Recycle Bin.`);
+            setDeletingUser(null);
         } catch (err: any) {
-            console.error('Failed to delete user:', err);
-            setError(err?.message || `Failed to delete user "${name}".`);
-            toast.error(err?.message || `Failed to delete user "${name}".`);
+            console.error('Failed to move user to Recycle Bin:', err);
+            const msg = err?.message || `Failed to move user "${displayName}" to Recycle Bin.`;
+            toast.error(msg);
+        } finally {
+            setIsDeleting(false);
         }
     };
 
     const handleSubmitUser = async (e: React.FormEvent) => {
         e.preventDefault();
-        setError('');
+        setModalError('');
 
         if (!userName.trim()) {
-            setError('Username is required.');
+            setModalError('Username is required.');
             toast.error('Username is required.');
             return;
         }
 
         if (!email.trim()) {
-            setError('Email address is required.');
+            setModalError('Email address is required.');
             toast.error('Email address is required.');
             return;
         }
 
         if (!roleId) {
-            setError('Please assign a valid role to the user.');
+            setModalError('Please assign a valid role to the user.');
             toast.error('Please assign a valid role.');
             return;
         }
 
         if (!editingUserId || password.trim().length > 0) {
             if (!password || password.trim().length < 6) {
-                setError('Password must be at least 6 characters long.');
+                setModalError('Password must be at least 6 characters long.');
                 toast.error('Password must be at least 6 characters long.');
                 setIsPasswordExpanded(true);
                 return;
             }
 
             if (password !== confirmPassword) {
-                setError('Password and Confirm Password do not match.');
+                setModalError('Password and Confirm Password do not match.');
                 toast.error('Password and Confirm Password do not match.');
                 setIsPasswordExpanded(true);
                 return;
@@ -190,29 +247,56 @@ export const UserManagement: React.FC = () => {
 
         setSubmitting(true);
 
-        const payload: AddUserRequest = {
-            userName: userName.trim(),
-            email: email.trim(),
-            phoneNumber: phoneNumber.trim() || undefined,
-            role: String(roleId),
-            enable: status,
-            password: password.trim(),
-        };
-
         try {
-            await addUser(payload);
-            toast.success(
-                editingUserId ? 'User updated successfully!' : 'User enrolled successfully under selected member!'
-            );
+            if (editingUserId) {
+                const res = await updateUser(editingUserId, {
+                    userName: userName.trim(),
+                    email: email.trim(),
+                    phoneNumber: phoneNumber.trim() || undefined,
+                    role: String(roleId),
+                    enable: status,
+                    password: password.trim() || undefined,
+                });
+                toast.success(res.message || 'User updated successfully!');
+            } else {
+                const payload: AddUserRequest = {
+                    userName: userName.trim(),
+                    email: email.trim(),
+                    phoneNumber: phoneNumber.trim() || undefined,
+                    role: String(roleId),
+                    enable: status,
+                    password: password.trim(),
+                };
+                await addUser(payload);
+                toast.success('User enrolled successfully under selected member!');
+            }
             setIsModalOpen(false);
             await loadData();
         } catch (err: any) {
             console.error('Failed to save user:', err);
             const msg = err?.message || 'Failed to save user record. Please check inputs and try again.';
-            setError(msg);
+            setModalError(msg);
             toast.error(msg);
         } finally {
             setSubmitting(false);
+        }
+    };
+
+    const getRoleLabel = (roleVal?: string) => {
+        if (!roleVal) return 'N/A';
+        const matched = availableRoles.find(
+            (r) => String(r.id) === String(roleVal) || r.name === roleVal
+        );
+        return matched ? matched.name : roleVal;
+    };
+
+    const formatDateValue = (dateStr?: string) => {
+        if (!dateStr) return 'N/A';
+        try {
+            const d = new Date(dateStr);
+            return isNaN(d.getTime()) ? 'N/A' : d.toLocaleDateString();
+        } catch {
+            return 'N/A';
         }
     };
 
@@ -230,13 +314,15 @@ export const UserManagement: React.FC = () => {
             .filter((u) => {
                 if (statusFilter === 'ACTIVE' && !u.isActive) return false;
                 if (statusFilter === 'INACTIVE' && u.isActive) return false;
+                if (statusFilter === 'CREATED' && u.mainUser === true) return false;
+                if (statusFilter === 'LOCKED' && u.mainUser !== true) return false;
 
                 if (searchQuery.trim()) {
                     const q = searchQuery.toLowerCase().trim();
                     const name = (u.userName || (u as any).fullName || '').toLowerCase();
                     const uEmail = (u.email || '').toLowerCase();
                     const uPhone = (u.phoneNumber || '').toLowerCase();
-                    const uRole = (u.role || '').toLowerCase();
+                    const uRole = getRoleLabel(u.role).toLowerCase();
                     if (!name.includes(q) && !uEmail.includes(q) && !uPhone.includes(q) && !uRole.includes(q)) {
                         return false;
                     }
@@ -278,6 +364,14 @@ export const UserManagement: React.FC = () => {
                             { value: '', label: `All Status (${users.length})` },
                             { value: 'ACTIVE', label: `Active (${activeUsersCount})` },
                             { value: 'INACTIVE', label: `Inactive (${inactiveUsersCount})` },
+                            {
+                                value: 'CREATED',
+                                label: `Created Users (${users.filter((u) => u.mainUser !== true).length})`,
+                            },
+                            {
+                                value: 'LOCKED',
+                                label: `Main Users • Locked (${users.filter((u) => u.mainUser === true).length})`,
+                            },
                         ],
                     },
                     ...(organizations.length > 0
@@ -310,6 +404,17 @@ export const UserManagement: React.FC = () => {
                         ],
                     },
                 ]}
+                actions={
+                    canOpenRecycleBin ? (
+                        <ListToolbarButton
+                            icon="bi-trash3"
+                            label="Recycle Bin"
+                            variant="secondary"
+                            onClick={() => navigate('/settings/recycle-bin')}
+                            title="Open Recycle Bin to view or restore deleted Users"
+                        />
+                    ) : undefined
+                }
             />
 
             <ListStats
@@ -360,53 +465,69 @@ export const UserManagement: React.FC = () => {
                 <ListContainer>
                     {filteredUsers.map((u) => {
                         const displayName = u.userName || (u as any).fullName || 'User';
-                        const memberName = getMemberName(u.memberId);
                         const uid = u.id || u.userId;
+                        const access = getUserAccess(u);
 
                         return (
                             <ListCard
                                 key={uid}
-                                onClick={() => handleOpenViewModal(u)}
-                                tooltip="Click to view user details"
+                                onClick={canViewUser ? () => handleOpenViewModal(u) : undefined}
+                                tooltip={
+                                    canViewUser
+                                        ? access.isMainUser
+                                            ? 'Main user is locked • Click to view details'
+                                            : 'Click to view, edit, or delete user'
+                                        : undefined
+                                }
                                 avatar={<ListAvatar name={displayName} />}
                                 title={displayName}
                                 idBadge={uid}
+                                muted={!u.isActive}
                                 badges={
                                     <>
-                                        <ListBadge tone={u.isActive ? 'green' : 'slate'}>
-                                            {u.isActive ? 'ACTIVE' : 'INACTIVE'}
-                                        </ListBadge>
-                                        {memberName && (
-                                            <ListBadge tone="blue" title="Organization">
-                                                <i className="bi bi-building" /> {memberName}
+                                        {access.isMainUser ? (
+                                            <ListBadge tone="amber" title={access.lockReason}>
+                                                <i className="bi bi-lock-fill" /> Main User • Locked
+                                            </ListBadge>
+                                        ) : (
+                                            <ListBadge tone="blue" title="Created user • Editable and deletable">
+                                                Created User
+                                            </ListBadge>
+                                        )}
+                                        {access.isCurrentUser && (
+                                            <ListBadge tone="purple" title="Currently logged-in account">
+                                                Current User
                                             </ListBadge>
                                         )}
                                     </>
                                 }
                                 meta={[
-                                    { icon: 'bi-envelope', text: u.email || 'N/A' },
-                                    { icon: 'bi-telephone', text: u.phoneNumber || 'N/A' },
-                                    { icon: 'bi-person-badge', text: `Role: ${u.role || 'N/A'}` },
+                                    {
+                                        icon: 'bi-envelope',
+                                        text: u.email || 'N/A',
+                                    },
                                     {
                                         icon: 'bi-clock',
                                         text: getRelativeTime(u.updatedAt || u.createdAt, 'Recently'),
                                     },
                                 ]}
-                                actions={
-                                    <>
-                                        <ListCardButton
-                                            label="Edit"
-                                            variant="edit"
-                                            onClick={() => handleOpenEditModal(u)}
-                                            title="Edit user"
-                                        />
-                                        <ListCardButton
-                                            label="Delete"
-                                            variant="delete"
-                                            onClick={() => void handleDeleteUser(uid, displayName)}
-                                            title="Delete user"
-                                        />
-                                    </>
+                                right={
+                                    <div className="um-metrics-group">
+                                        <div className="um-metric-box role-box">
+                                            <span className="um-metric-label">Role:</span>
+                                            <span className="um-metric-value">{getRoleLabel(u.role)}</span>
+                                        </div>
+                                        <div
+                                            className={`um-metric-box ${
+                                                u.isActive ? 'status-box' : 'inactive-box'
+                                            }`}
+                                        >
+                                            <span className="um-metric-label">Status:</span>
+                                            <span className="um-metric-value">
+                                                {u.isActive ? 'Active' : 'Inactive'}
+                                            </span>
+                                        </div>
+                                    </div>
                                 }
                             />
                         );
@@ -414,14 +535,135 @@ export const UserManagement: React.FC = () => {
                 </ListContainer>
             )}
 
-            <ListAddButton label="Add User" onClick={handleOpenAddModal} title="Add New User" />
+            {canAddUser && (
+                <ListAddButton label="Add User" onClick={handleOpenAddModal} title="Add New User" />
+            )}
 
-            {/* View Details Modal */}
-            <ViewUserModal
-                isOpen={isViewModalOpen}
-                onClose={handleCloseViewModal}
-                user={viewingUser}
-            />
+            {/* View User Details Modal */}
+            <FormModal
+                isOpen={Boolean(viewingUser)}
+                onClose={() => setViewingUser(null)}
+                width="lg"
+                icon="bi-person-vcard"
+                title={viewingUser?.userName || (viewingUser as any)?.fullName || 'User Details'}
+                subtitle={`#USR-${viewingUser?.id || viewingUser?.userId || ''} • ${
+                    viewingUser?.isActive ? 'Active Account' : 'Inactive Account'
+                }`}
+            >
+                {viewingUser && (() => {
+                    const access = getUserAccess(viewingUser);
+                    const memberName = getMemberName(viewingUser.memberId);
+
+                    return (
+                        <div className="um-detail-wrap">
+                            {(access.isMainUser || !access.deletable || !access.editable) && (
+                                <FormAlert type={access.isMainUser ? 'warning' : 'info'}>
+                                    <i className={`bi ${access.isMainUser ? 'bi-lock-fill' : 'bi-info-circle'} me-1`} />
+                                    {access.lockReason}
+                                </FormAlert>
+                            )}
+
+                            <div className="um-detail-grid">
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Username</span>
+                                    <span className="um-detail-value">
+                                        {viewingUser.userName || (viewingUser as any).fullName || '—'}
+                                    </span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Email Address</span>
+                                    <span className="um-detail-value">{viewingUser.email || '—'}</span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Phone Number</span>
+                                    <span className="um-detail-value">{viewingUser.phoneNumber || '—'}</span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Assigned Role</span>
+                                    <span className="um-detail-value">{getRoleLabel(viewingUser.role)}</span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Account Status</span>
+                                    <span className="um-detail-value">
+                                        {viewingUser.isActive ? 'ACTIVE' : 'INACTIVE'}
+                                        {access.isCurrentUser ? ' (Current Logged-In User)' : ''}
+                                    </span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Account Lock</span>
+                                    <span className="um-detail-value">
+                                        {access.isMainUser
+                                            ? 'Main User (Locked)'
+                                            : 'Created User (Editable & Deletable)'}
+                                    </span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Organization</span>
+                                    <span className="um-detail-value">{memberName || 'Active Organization'}</span>
+                                </div>
+                                <div className="um-detail-item">
+                                    <span className="um-detail-label">Created By / Date</span>
+                                    <span className="um-detail-value">
+                                        {viewingUser.createdBy || 'System'} • {formatDateValue(viewingUser.createdAt)}
+                                    </span>
+                                </div>
+                                <div className="um-detail-item full">
+                                    <span className="um-detail-label">Last Updated By / Date</span>
+                                    <span className="um-detail-value">
+                                        {viewingUser.updatedBy || '—'} • {formatDateValue(viewingUser.updatedAt)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="um-detail-footer">
+                                <FormButton variant="secondary" onClick={() => setViewingUser(null)}>
+                                    Close
+                                </FormButton>
+                                {canDeleteUser && (
+                                    <FormButton
+                                        variant="danger"
+                                        icon={access.isMainUser ? 'bi-lock-fill' : 'bi-trash3'}
+                                        disabled={!access.deletable}
+                                        title={
+                                            access.deletable
+                                                ? 'Move User to Recycle Bin'
+                                                : access.lockReason
+                                        }
+                                        onClick={() => {
+                                            if (!access.deletable) return;
+                                            const target = viewingUser;
+                                            setViewingUser(null);
+                                            setDeletingUser(target);
+                                        }}
+                                    >
+                                        Delete
+                                    </FormButton>
+                                )}
+                                {canEditUser && (
+                                    <FormButton
+                                        variant="primary"
+                                        icon={access.isMainUser ? 'bi-lock-fill' : 'bi-pencil'}
+                                        disabled={!access.editable}
+                                        title={
+                                            access.editable
+                                                ? 'Edit User'
+                                                : access.lockReason
+                                        }
+                                        onClick={() => {
+                                            if (!access.editable) return;
+                                            const target = viewingUser;
+                                            setViewingUser(null);
+                                            handleOpenEditModal(target);
+                                        }}
+                                    >
+                                        Edit
+                                    </FormButton>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })()}
+            </FormModal>
 
             {/* Add / Edit User Modal */}
             <FormModal
@@ -436,8 +678,8 @@ export const UserManagement: React.FC = () => {
                 subtitle="Provide account details, set security credentials, and associate with member organization"
             >
                 <form onSubmit={handleSubmitUser}>
-                    <FormAlert type="error" onDismiss={() => setError('')}>
-                        {error}
+                    <FormAlert type="error" onDismiss={() => setModalError('')}>
+                        {modalError}
                     </FormAlert>
 
                     <FormSection title="Account Details" icon="bi-person-vcard">
@@ -596,6 +838,26 @@ export const UserManagement: React.FC = () => {
                     />
                 </form>
             </FormModal>
+
+            {/* Delete Confirmation Modal (Soft Delete to Recycle Bin) */}
+            {deletingUser && (
+                <ConfirmationModal
+                    isOpen={Boolean(deletingUser)}
+                    onClose={() => !isDeleting && setDeletingUser(null)}
+                    onConfirm={() => void handleConfirmDelete()}
+                    title="Move User to Recycle Bin"
+                    message={`Are you sure you want to move "${
+                        deletingUser.userName || (deletingUser as any).fullName || deletingUser.email
+                    }" (#USR-${deletingUser.id || deletingUser.userId}) to the Recycle Bin? This user will not be able to sign in until restored from Settings → Recycle Bin.`}
+                    confirmText={isDeleting ? 'Moving...' : 'Yes, Move to Recycle Bin'}
+                    cancelText="No, Keep It"
+                    type="warning"
+                    verificationKey="user"
+                    verificationLabel='Please enter "user" to move this User to Recycle Bin:'
+                    verificationPlaceholder="Enter user"
+                    confirmDisabled={isDeleting}
+                />
+            )}
         </ListPageLayout>
     );
 };

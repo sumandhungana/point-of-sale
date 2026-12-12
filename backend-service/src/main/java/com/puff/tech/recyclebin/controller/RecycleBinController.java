@@ -35,7 +35,11 @@ public class RecycleBinController {
             Permission.RECYCLE_BIN_VIEW,
             Permission.OWN_KHATA_BOOK_VIEW,
             Permission.OWN_KHATA_BOOK_ALL_MEMBER,
-            Permission.OWN_KHATA_BOOK_DELETE
+            Permission.OWN_KHATA_BOOK_DELETE,
+            Permission.ORGANIZATION_List,
+            Permission.ORGANIZATION_DELETE,
+            Permission.USER_FIND_ALL,
+            Permission.USER_DELETE
     })
     @Get
     public Mono<RestResponse<List<GetRecycleBinItemsUCResponse>>> list(
@@ -52,7 +56,12 @@ public class RecycleBinController {
     @Secured(permissions = {
             Permission.RECYCLE_BIN_RESTORE,
             Permission.OWN_KHATA_BOOK_DELETE,
-            Permission.OWN_KHATA_BOOK_UPDATE
+            Permission.OWN_KHATA_BOOK_UPDATE,
+            Permission.ORGANIZATION_DELETE,
+            Permission.ORGANIZATION_ACTIVE,
+            Permission.ORGANIZATION_REGISTRATION,
+            Permission.USER_DELETE,
+            Permission.USER_UPDATE
     })
     @Post("/{id}/restore")
     public Mono<RestResponse<RestoreRecycleBinItemUCResponse>> restore(@PathVariable Long id) {

@@ -50,6 +50,7 @@
 //     };
 // };
 
+import { useCallback, useMemo } from 'react';
 import { useAuth } from '@/core/auth/AuthContext';
 
 export const getStoredUserData = (): any => {
@@ -62,9 +63,37 @@ export const getStoredUserData = (): any => {
 };
 
 
+const RESTRICTED_OWN_KHATABOOK_ONLY_PERMS = new Set([
+    'ownKhataBook:onboarding',
+    'ownKhataBook:switch',
+    'ownKhataBook:update',
+    'ownKhataBook:delete',
+]);
+
+export const isRestrictedForOwnKhataBookOnly = (permission: string): boolean => {
+    const trimmed = permission.trim();
+    if (!trimmed) return false;
+    if (trimmed.toLowerCase().startsWith('organization:')) {
+        return true;
+    }
+    return RESTRICTED_OWN_KHATABOOK_ONLY_PERMS.has(trimmed);
+};
+
+export const isModuleRestrictedForOwnKhataBookOnly = (moduleName: string): boolean => {
+    return moduleName.trim().toLowerCase() === 'organization';
+};
+
+export const isStoredOwnKhataBookOnly = (): boolean => {
+    const user = getStoredUserData();
+    return Boolean(user?.ownKhataBookOnly);
+};
+
 export const hasStoredModule = (moduleName: string): boolean => {
     const user = getStoredUserData();
     if (!user) return false;
+    if (Boolean(user.ownKhataBookOnly) && isModuleRestrictedForOwnKhataBookOnly(moduleName)) {
+        return false;
+    }
 
     const permData = user.permissionResponse;
     const modules: string[] = [];
@@ -74,6 +103,45 @@ export const hasStoredModule = (moduleName: string): boolean => {
         modules.push(...permData.module.split(','));
     }
     return modules.map((m) => m.trim().toLowerCase()).includes(moduleName.trim().toLowerCase());
+};
+
+export const getStoredPermissions = (): Set<string> => {
+    const user = getStoredUserData();
+    if (!user) return new Set();
+    const permData = user.permissionResponse;
+    if (Array.isArray(permData)) {
+        return new Set(permData.flatMap((item: any) => item.permissions || []));
+    }
+    if (typeof permData === 'object' && Array.isArray(permData?.permissions)) {
+        return new Set(permData.permissions);
+    }
+    return new Set(Array.isArray(user.permissions) ? user.permissions : []);
+};
+
+export const isStoredSuperAdmin = (): boolean => {
+    const user = getStoredUserData();
+    if (!user || Boolean(user.ownKhataBookOnly)) return false;
+    const roleOrder = getUserRoleOrder(user);
+    const roleUpper = String(user?.role || '').toUpperCase();
+    return roleOrder === 1 || roleUpper === 'SUPERADMIN' || roleUpper === 'ADMIN';
+};
+
+export const hasStoredPermission = (permission: string): boolean => {
+    if (isStoredOwnKhataBookOnly() && isRestrictedForOwnKhataBookOnly(permission)) {
+        return false;
+    }
+    if (isStoredSuperAdmin()) return true;
+    return getStoredPermissions().has(permission);
+};
+
+export const hasStoredAnyPermission = (permissions: string[]): boolean => {
+    if (isStoredOwnKhataBookOnly()) {
+        const perms = getStoredPermissions();
+        return permissions.some((p) => !isRestrictedForOwnKhataBookOnly(p) && perms.has(p));
+    }
+    if (isStoredSuperAdmin()) return true;
+    const perms = getStoredPermissions();
+    return permissions.some((p) => perms.has(p));
 };
 
 export const getUserRoleOrder = (user?: any): number => {
@@ -126,90 +194,100 @@ export const getUserRoleOrder = (user?: any): number => {
 export const usePermission = () => {
     const { user } = useAuth();
 
-    // Safely extract modules into a clean string array
-    const extractModules = (): string[] => {
-        if (!user?.permissionResponse) return [];
-
-        const permData = user.permissionResponse;
-
-        // Case 1: permissionResponse is an Array of PermissionResponse objects
-        if (Array.isArray(permData)) {
-            return permData
-                .flatMap((item) => (item.module ? item.module.split(',') : []))
-                .map((m) => m.trim().toLowerCase());
-        }
-
-        // Case 2: permissionResponse is a single PermissionResponse object
-        if (typeof permData === 'object' && permData.module) {
-            return permData.module.split(',').map((m) => m.trim().toLowerCase());
-        }
-
-        return [];
-    };
-
-    // Safely extract all permissions into a Set
-    const extractPermissions = (): Set<string> => {
-        if (!user?.permissionResponse) {
-            // Fallback to top-level permissions array if present on user
-            return new Set(user?.permissions || []);
-        }
-
-        const permData = user.permissionResponse;
+    const { userModulesList, userPermissionsSet } = useMemo(() => {
+        const modules: string[] = [];
+        const permData = user?.permissionResponse;
 
         if (Array.isArray(permData)) {
-            const allPerms = permData.flatMap((item) => item.permissions || []);
-            return new Set(allPerms);
+            modules.push(
+                ...permData
+                    .flatMap((item) => (item.module ? item.module.split(',') : []))
+                    .map((m) => m.trim().toLowerCase())
+            );
+        } else if (typeof permData === 'object' && permData?.module) {
+            modules.push(...permData.module.split(',').map((m) => m.trim().toLowerCase()));
         }
 
-        if (typeof permData === 'object' && Array.isArray(permData.permissions)) {
-            return new Set(permData.permissions);
+        let perms: Set<string>;
+        if (!permData) {
+            perms = new Set(user?.permissions || []);
+        } else if (Array.isArray(permData)) {
+            perms = new Set(permData.flatMap((item) => item.permissions || []));
+        } else if (typeof permData === 'object' && Array.isArray(permData.permissions)) {
+            perms = new Set(permData.permissions);
+        } else {
+            perms = new Set(user?.permissions || []);
         }
 
-        return new Set(user?.permissions || []);
-    };
+        return { userModulesList: modules, userPermissionsSet: perms };
+    }, [user]);
 
-    const userModules = extractModules();
-    const userPermissions = extractPermissions();
-
+    const isOwnKhataBookOnly = useMemo(() => {
+        if (typeof user?.ownKhataBookOnly === 'boolean') {
+            return user.ownKhataBookOnly;
+        }
+        return Boolean(getStoredUserData()?.ownKhataBookOnly);
+    }, [user]);
 
     const userRoleOrder = getUserRoleOrder(user);
-    const isSuperAdminRole = userRoleOrder === 1;
+    const isSuperAdminRole = !isOwnKhataBookOnly && userRoleOrder === 1;
 
     const roleUpper = String(user?.role || '').toUpperCase();
-    // Role order 1 (Super Admin) holds every permission — the backend grants it all Permission values too.
-    const isSuperAdmin = isSuperAdminRole || roleUpper === 'SUPERADMIN' || roleUpper === 'ADMIN';
+    // Role order 1 (Super Admin) holds every permission — Own KhataBook-only users never escalate globally.
+    const isSuperAdmin = !isOwnKhataBookOnly && (isSuperAdminRole || roleUpper === 'SUPERADMIN' || roleUpper === 'ADMIN');
 
-    /**
-     * Check if user has access to a specific top-level module (e.g., 'organization')
-     */
-    const hasModule = (moduleName: string): boolean => {
-        if (isSuperAdmin) return true;
-        return userModules.includes(moduleName.trim().toLowerCase());
-    };
+    const hasModule = useCallback(
+        (moduleName: string): boolean => {
+            if (isOwnKhataBookOnly && isModuleRestrictedForOwnKhataBookOnly(moduleName)) {
+                return false;
+            }
+            if (isSuperAdmin) return true;
+            return userModulesList.includes(moduleName.trim().toLowerCase());
+        },
+        [isOwnKhataBookOnly, isSuperAdmin, userModulesList]
+    );
 
-    /**
-     * Check if user has explicit permission (e.g., 'organization:user:active')
-     */
-    const hasPermission = (permission: string): boolean => {
-        if (isSuperAdmin) return true;
-        return userPermissions.has(permission);
-    };
+    const hasPermission = useCallback(
+        (permission: string): boolean => {
+            if (isOwnKhataBookOnly && isRestrictedForOwnKhataBookOnly(permission)) {
+                return false;
+            }
+            if (isSuperAdmin) return true;
+            return userPermissionsSet.has(permission);
+        },
+        [isOwnKhataBookOnly, isSuperAdmin, userPermissionsSet]
+    );
 
-    /**
-     * Check if user has ANY of the listed permissions
-     */
-    const hasAnyPermission = (permissions: string[]): boolean => {
-        if (isSuperAdmin) return true;
-        return permissions.some((perm) => userPermissions.has(perm));
-    };
+    const hasAnyPermission = useCallback(
+        (permissions: string[]): boolean => {
+            if (isOwnKhataBookOnly) {
+                return permissions.some(
+                    (perm) => !isRestrictedForOwnKhataBookOnly(perm) && userPermissionsSet.has(perm)
+                );
+            }
+            if (isSuperAdmin) return true;
+            return permissions.some((perm) => userPermissionsSet.has(perm));
+        },
+        [isOwnKhataBookOnly, isSuperAdmin, userPermissionsSet]
+    );
 
-    /**
-     * Check if user has ALL listed permissions
-     */
-    const hasAllPermissions = (permissions: string[]): boolean => {
-        if (isSuperAdmin) return true;
-        return permissions.every((perm) => userPermissions.has(perm));
-    };
+    const hasAllPermissions = useCallback(
+        (permissions: string[]): boolean => {
+            if (isOwnKhataBookOnly) {
+                return permissions.every(
+                    (perm) => !isRestrictedForOwnKhataBookOnly(perm) && userPermissionsSet.has(perm)
+                );
+            }
+            if (isSuperAdmin) return true;
+            return permissions.every((perm) => userPermissionsSet.has(perm));
+        },
+        [isOwnKhataBookOnly, isSuperAdmin, userPermissionsSet]
+    );
+
+    const userPermissionsArray = useMemo(
+        () => Array.from(userPermissionsSet),
+        [userPermissionsSet]
+    );
 
     return {
         hasModule,
@@ -218,8 +296,9 @@ export const usePermission = () => {
         hasAllPermissions,
         isSuperAdmin,
         isSuperAdminRole,
+        isOwnKhataBookOnly,
         userRoleOrder,
-        userModules,
-        userPermissions: Array.from(userPermissions),
+        userModules: userModulesList,
+        userPermissions: userPermissionsArray,
     };
 };

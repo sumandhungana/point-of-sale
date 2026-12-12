@@ -37,6 +37,28 @@ public class LoanCalculationService {
         BigDecimal rate = annualRate != null ? annualRate : BigDecimal.ZERO;
         String type = interestType != null ? interestType.trim().toUpperCase() : "REDUCING";
 
+        if ("OTHER".equalsIgnoreCase(type) || "FLEXIBLE".equalsIgnoreCase(type)) {
+            // Flexible repayment (random amount at random time): no fixed monthly EMI
+            BigDecimal years = BigDecimal.valueOf(tenureMonths).divide(BigDecimal.valueOf(12), 8, RoundingMode.HALF_UP);
+            BigDecimal totalInterest = principal.multiply(rate).multiply(years)
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+            BigDecimal totalPayable = principal.add(totalInterest).setScale(2, RoundingMode.HALF_UP);
+            return new EmiCalculationResult(
+                    BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                    totalInterest,
+                    totalPayable
+            );
+        }
+
+        if ("INTEREST_ONLY".equalsIgnoreCase(type)) {
+            BigDecimal monthlyInterest = principal.multiply(rate)
+                    .divide(BigDecimal.valueOf(100), 8, RoundingMode.HALF_UP)
+                    .divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+            BigDecimal totalInterest = monthlyInterest.multiply(BigDecimal.valueOf(tenureMonths)).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal totalPayable = principal.add(totalInterest).setScale(2, RoundingMode.HALF_UP);
+            return new EmiCalculationResult(monthlyInterest, totalInterest, totalPayable);
+        }
+
         if ("FLAT".equalsIgnoreCase(type)) {
             // Flat Interest Calculation
             // Total Interest = (P * R * T_years) / 100
@@ -86,14 +108,19 @@ public class LoanCalculationService {
             LocalDate startDate,
             String interestType
     ) {
-        EmiCalculationResult calc = calculateEMI(principal, annualRate, tenureMonths, interestType);
         List<LoanScheduleEntity> schedule = new ArrayList<>();
-
         if (tenureMonths == null || tenureMonths <= 0 || principal == null) {
             return schedule;
         }
 
         String type = interestType != null ? interestType.trim().toUpperCase() : "REDUCING";
+        if ("OTHER".equalsIgnoreCase(type) || "FLEXIBLE".equalsIgnoreCase(type)) {
+            // Flexible repayment loans allow arbitrary amounts and dates without a fixed monthly schedule
+            return schedule;
+        }
+
+        EmiCalculationResult calc = calculateEMI(principal, annualRate, tenureMonths, interestType);
+
         double monthlyRateDouble = (annualRate != null ? annualRate.doubleValue() : 0.0) / 12.0 / 100.0;
         BigDecimal monthlyRateBd = BigDecimal.valueOf(monthlyRateDouble);
 
@@ -106,7 +133,10 @@ public class LoanCalculationService {
             BigDecimal interestPart;
             BigDecimal principalPart;
 
-            if ("FLAT".equalsIgnoreCase(type)) {
+            if ("INTEREST_ONLY".equalsIgnoreCase(type)) {
+                interestPart = calc.monthlyEmi();
+                principalPart = (i == tenureMonths) ? balance : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            } else if ("FLAT".equalsIgnoreCase(type)) {
                 interestPart = calc.totalInterest()
                         .divide(BigDecimal.valueOf(tenureMonths), 2, RoundingMode.HALF_UP);
                 principalPart = calc.monthlyEmi().subtract(interestPart).setScale(2, RoundingMode.HALF_UP);

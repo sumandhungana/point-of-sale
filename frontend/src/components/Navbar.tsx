@@ -138,11 +138,15 @@ const Navbar: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      return;
+    }
     loadNotifications();
     // Poll every 60 seconds
     const interval = setInterval(loadNotifications, 60000);
     return () => clearInterval(interval);
-  }, [loadNotifications]);
+  }, [loadNotifications, user]);
 
   // Click outside listener for both dropdowns
   useEffect(() => {

@@ -2,10 +2,17 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import {
   AppSettings,
   defaultAppSettings,
+  getCachedAppSettings,
   fetchAppSettings,
   saveAppSettings as apiSaveAppSettings,
   resetAppSettings as apiResetAppSettings,
 } from '../features/services/appSettingService';
+import { fetchBillPrintSettings } from '../features/services/billPrintSettingService';
+import {
+  isStoredSuperAdmin,
+  hasStoredModule,
+  hasStoredPermission,
+} from '@/core/rbac/usePermission';
 
 interface AppSettingsContextType {
   settings: AppSettings;
@@ -60,11 +67,31 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({ childr
   const [error, setError] = useState<string | null>(null);
 
   const loadSettings = useCallback(async () => {
+    const token = localStorage.getItem('authToken');
+    const canFetchAppSettings =
+      Boolean(token) &&
+      (isStoredSuperAdmin() || hasStoredModule('appSettings') || hasStoredPermission('appSettings:view'));
+
+    if (!canFetchAppSettings) {
+      setSettings(getCachedAppSettings());
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
       const data = await fetchAppSettings();
       setSettings(data);
+
+      const canFetchBillPrint =
+        isStoredSuperAdmin() ||
+        hasStoredModule('billsAndPrintSettings') ||
+        hasStoredPermission('billsAndPrintSettings:view');
+      if (canFetchBillPrint) {
+        void fetchBillPrintSettings().catch(() => undefined);
+      }
     } catch (err) {
       console.error('Error loading app settings:', err);
       setError(err instanceof Error ? err.message : 'Failed to load settings');

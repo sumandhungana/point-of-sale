@@ -9,6 +9,8 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public enum RecycleBinEntityType {
     KHATABOOK("KhataBook"),
+    ORGANIZATION("Organization"),
+    USER("User"),
     CUSTOMER("Customer"),
     SUPPLIER("Supplier"),
     PRODUCT("Product"),
@@ -28,6 +30,12 @@ public enum RecycleBinEntityType {
         }
         if ("SALE".equals(normalized) || "SALES_BILL".equals(normalized)) {
             return Optional.of(SALES);
+        }
+        if ("ORG".equals(normalized) || "ORGANISATION".equals(normalized)) {
+            return Optional.of(ORGANIZATION);
+        }
+        if ("USERS".equals(normalized) || "ACCOUNT".equals(normalized)) {
+            return Optional.of(USER);
         }
         for (RecycleBinEntityType type : values()) {
             if (type.name().equalsIgnoreCase(normalized)) {

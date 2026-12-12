@@ -11,8 +11,6 @@ import {
     ListCard,
     ListAvatar,
     ListBadge,
-    ListAmount,
-    ListCardButton,
     ListAddButton,
 } from '@/components/list/ListPage';
 import ConfirmationModal from '@/components/ConfirmationModal';
@@ -434,7 +432,7 @@ export const RoleManagement: React.FC = () => {
                         tone: 'blue',
                         sub: `${summaryStats.totalUsers} user${summaryStats.totalUsers === 1 ? '' : 's'} assigned · ${
                             summaryStats.activeModules
-                        } module(s)`,
+                        } section(s)`,
                         onClick: () => {
                             setRoleFilter('all');
                             setSearchQuery('');
@@ -475,113 +473,70 @@ export const RoleManagement: React.FC = () => {
                     message={`No roles match the current filter.${canCreate ? ' Click "+ Add Role" to create one.' : ''}`}
                 />
             ) : (
-                <ListContainer>
-                    {filteredRoles.map((role) => {
-                        const permCount = getTotalPermissionCount(role);
-                        const modCount = getAssignedModuleCount(role);
-                        const active = isRoleActive(role);
-                        const editable = role.editable !== false;
-                        const lockTitle = role.lockReason || 'You cannot modify this role';
-                        const userCount = role.userCount || 0;
+                <div className="rp-list-wrap">
+                    <ListContainer>
+                        {filteredRoles.map((role) => {
+                            const permCount = getTotalPermissionCount(role);
+                            const modCount = getAssignedModuleCount(role);
+                            const active = isRoleActive(role);
+                            const editable = role.editable !== false;
+                            const lockTitle = role.lockReason || 'You cannot modify this role';
+                            const userCount = role.userCount || 0;
 
-                        return (
-                            <ListCard
-                                key={role.id}
-                                onClick={() => handleOpenViewModal(role)}
-                                tooltip="Click to view permissions"
-                                muted={!active}
-                                avatar={<ListAvatar name={role.name || 'R'} />}
-                                title={role.name}
-                                idBadge={role.id}
-                                badges={
-                                    <>
-                                        <ListBadge tone={active ? 'green' : 'slate'}>
-                                            {active ? 'Active' : 'Inactive'}
-                                        </ListBadge>
-                                        {!editable && (
-                                            <ListBadge tone="amber" title={lockTitle}>
-                                                <i className="bi bi-lock-fill" /> Locked
+                            return (
+                                <ListCard
+                                    key={role.id}
+                                    onClick={() => handleOpenViewModal(role)}
+                                    tooltip={
+                                        editable
+                                            ? 'Click to view, edit, or manage role'
+                                            : 'Locked • Click to view role details'
+                                    }
+                                    muted={!active}
+                                    avatar={<ListAvatar name={role.name || 'R'} />}
+                                    title={role.name}
+                                    idBadge={role.id}
+                                    badges={
+                                        <>
+                                            <ListBadge tone={active ? 'green' : 'slate'}>
+                                                {active ? 'Active' : 'Inactive'}
                                             </ListBadge>
-                                        )}
-                                    </>
-                                }
-                                meta={[
-                                    { icon: 'bi-card-text', text: role.description || 'No description provided' },
-                                    ...(role.updatedAt || role.createdAt
-                                        ? [
-                                              {
-                                                  icon: 'bi-clock',
-                                                  text: getRelativeTime(role.updatedAt || role.createdAt, 'Recently'),
-                                              },
-                                          ]
-                                        : []),
-                                ]}
-                                right={
-                                    <>
-                                        <ListAmount
-                                            label="Permissions"
-                                            value={`${permCount} ${permCount === 1 ? 'perm' : 'perms'}`}
-                                            tone="info"
-                                        />
-                                        <ListAmount label="Modules" value={modCount} tone="info" />
-                                        <ListAmount label="Users" value={userCount} tone="info" />
-                                    </>
-                                }
-                                actions={
-                                    <>
-                                        <ListCardButton
-                                            label="View"
-                                            variant="view"
-                                            onClick={() => handleOpenViewModal(role)}
-                                            title="View permissions"
-                                        />
-                                        {canUpdate && (
-                                            <ListCardButton
-                                                label="Edit"
-                                                variant="edit"
-                                                onClick={() => handleOpenEditModal(role)}
-                                                disabled={!editable}
-                                                title={editable ? 'Edit role' : lockTitle}
-                                            />
-                                        )}
-                                        {canUpdate && (
-                                            <ListCardButton
-                                                label={active ? 'Deactivate' : 'Activate'}
-                                                variant="warn"
-                                                onClick={() =>
-                                                    setPendingAction({
-                                                        kind: 'status',
-                                                        role,
-                                                        nextStatus: active ? 'INACTIVE' : 'ACTIVE',
-                                                    })
-                                                }
-                                                disabled={!editable}
-                                                title={
-                                                    editable ? (active ? 'Deactivate role' : 'Activate role') : lockTitle
-                                                }
-                                            />
-                                        )}
-                                        {canDelete && (
-                                            <ListCardButton
-                                                label="Delete"
-                                                variant="delete"
-                                                onClick={() => setPendingAction({ kind: 'delete', role })}
-                                                disabled={!editable || userCount > 0}
-                                                title={
-                                                    !editable
-                                                        ? lockTitle
-                                                        : userCount > 0
-                                                          ? `Assign the ${userCount} user(s) another role first`
-                                                          : 'Delete role'
-                                                }
-                                            />
-                                        )}
-                                    </>
-                                }
-                            />
-                        );
-                    })}
-                </ListContainer>
+                                            {!editable && (
+                                                <ListBadge tone="amber" title={lockTitle}>
+                                                    <i className="bi bi-lock-fill" /> Locked
+                                                </ListBadge>
+                                            )}
+                                        </>
+                                    }
+                                    meta={[
+                                        {
+                                            icon: 'bi-clock',
+                                            text: getRelativeTime(role.updatedAt || role.createdAt, 'Recently'),
+                                        },
+                                    ]}
+                                    right={
+                                        <div className="rp-metrics-group">
+                                            <div className="rp-metric-box perm-box">
+                                                <span className="rp-metric-label">Permissions:</span>
+                                                <span className="rp-metric-value">
+                                                    {permCount} {permCount === 1 ? 'perm' : 'perms'}
+                                                </span>
+                                            </div>
+                                            <div className="rp-metric-box cat-box">
+                                                <span className="rp-metric-label">Categories:</span>
+                                                <span className="rp-metric-value">{modCount}</span>
+                                            </div>
+                                            <div className="rp-metric-box user-box">
+                                                <span className="rp-metric-label">Users:</span>
+                                                <span className="rp-metric-value">{userCount}</span>
+                                            </div>
+                                        </div>
+                                    }
+                                />
+                            );
+                        })}
+                    </ListContainer>
+                </div>
             )}
 
             {canCreate && <ListAddButton label="Add Role" onClick={handleOpenAddModal} title="Add New Role" />}
@@ -591,6 +546,25 @@ export const RoleManagement: React.FC = () => {
                 isOpen={isViewModalOpen}
                 onClose={handleCloseViewModal}
                 role={viewingRole}
+                canUpdate={canUpdate}
+                canDelete={canDelete}
+                onEdit={(target) => {
+                    handleCloseViewModal();
+                    handleOpenEditModal(target as Role);
+                }}
+                onToggleStatus={(target) => {
+                    const roleObj = target as Role;
+                    handleCloseViewModal();
+                    setPendingAction({
+                        kind: 'status',
+                        role: roleObj,
+                        nextStatus: isRoleActive(roleObj) ? 'INACTIVE' : 'ACTIVE',
+                    });
+                }}
+                onDelete={(target) => {
+                    handleCloseViewModal();
+                    setPendingAction({ kind: 'delete', role: target as Role });
+                }}
             />
 
             {/* Delete / Activate / Deactivate confirmation */}
@@ -672,7 +646,7 @@ export const RoleManagement: React.FC = () => {
                             <i className="bi bi-search" />
                             <input
                                 type="text"
-                                placeholder="Search modules or permissions..."
+                                placeholder="Search permissions..."
                                 value={permissionSearch}
                                 onChange={(e) => setPermissionSearch(e.target.value)}
                             />
@@ -735,7 +709,7 @@ export const RoleManagement: React.FC = () => {
                                                     handleModuleCheckboxChange(moduleName, groupPerms)
                                                 }
                                             />
-                                            <span className="module-title">{group.moduleDisplayName || moduleName} Module</span>
+                                            <span className="module-title">{group.moduleDisplayName || moduleName}</span>
                                         </label>
                                         <span className="selected-count">
                                             ({selectedInModule}/{totalInModule} selected)

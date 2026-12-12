@@ -60,8 +60,8 @@ public class UpdateDashboardSettingsUseCase implements MonoUC<UpdateDashboardSet
                 ? request.roleName().trim()
                 : "ADMIN";
 
-        return configurableRolesUseCase.resolveCallerRoleOrder(primaryCallerRole)
-                .flatMap(callerRoleOrder -> resolveTargetRoleOrder(targetRoleName, request.roleOrder())
+        return configurableRolesUseCase.resolveCallerRoleOrder(context, primaryCallerRole)
+                .flatMap(callerRoleOrder -> resolveTargetRoleOrder(memberId, targetRoleName, request.roleOrder())
                         .flatMap(targetRoleOrder -> {
                             // Validate role hierarchy rules
                             // Super admin can set dashboard setting of Super Admin and Admin (Order 1 and 2)
@@ -83,10 +83,11 @@ public class UpdateDashboardSettingsUseCase implements MonoUC<UpdateDashboardSet
 
                             Mono<DashboardSettingsEntity> findExisting = (request.id() != null && request.id() > 0)
                                     ? dashboardSettingsRepository.findById(request.id())
+                                            .filter(existing -> existing.getRoleName() == null || existing.getRoleName().equalsIgnoreCase(targetRoleName))
                                     : Mono.empty();
 
                             return findExisting
-                                    .switchIfEmpty(dashboardSettingsRepository.findEffectiveSetting(memberId, targetRoleName, targetRoleOrder))
+                                    .switchIfEmpty(dashboardSettingsRepository.findExactByMemberAndRole(memberId, targetRoleName))
                                     .switchIfEmpty(Mono.defer(() -> {
                                         DashboardSettingsEntity newEntity = new DashboardSettingsEntity();
                                         if (memberId != null) {
@@ -129,55 +130,71 @@ public class UpdateDashboardSettingsUseCase implements MonoUC<UpdateDashboardSet
                                         entity.setShowSupplierChart(Boolean.TRUE.equals(request.showSupplierChart()));
                                         entity.setShowCustomerChart(Boolean.TRUE.equals(request.showCustomerChart()));
                                         entity.setShowInventoryChart(Boolean.TRUE.equals(request.showInventoryChart()));
-                                        entity.setShowSystemMonitor(Boolean.TRUE.equals(request.showSystemMonitor()));
+                                        entity.setShowFinanceSummary(request.showFinanceSummary() == null || Boolean.TRUE.equals(request.showFinanceSummary()));
 
-                                        entity.setUpdatedBy(username);
-                                        entity.setUpdatedAt(Instant.now());
+                                        Mono<Boolean> allowSysMonMono = (callerRoleOrder == 1)
+                                                ? Mono.just(Boolean.TRUE.equals(request.showSystemMonitor()))
+                                                : dashboardSettingsRepository.findEffectiveSetting(memberId, primaryCallerRole, callerRoleOrder)
+                                                        .map(callerSetting -> Boolean.TRUE.equals(callerSetting.getShowSystemMonitor()) && Boolean.TRUE.equals(request.showSystemMonitor()))
+                                                        .defaultIfEmpty(false);
 
-                                        Mono<DashboardSettingsEntity> resolveRoleIdMono = (entity.getRoleId() == null || entity.getRoleId() == 0)
-                                                ? userRoleRepository.findByName(targetRoleName)
-                                                        .map(role -> {
-                                                            entity.setRoleId(role.getId());
-                                                            return entity;
-                                                        })
-                                                        .defaultIfEmpty(entity)
-                                                : Mono.just(entity);
+                                        return allowSysMonMono.flatMap(allowSysMon -> {
+                                            entity.setShowSystemMonitor(allowSysMon);
+                                            entity.setUpdatedBy(username);
+                                            entity.setUpdatedAt(Instant.now());
 
-                                        return resolveRoleIdMono.flatMap(entityToSave -> {
-                                            Mono<DashboardSettingsEntity> saveMono = entityToSave.getId() != null
-                                                    ? dashboardSettingsRepository.update(entityToSave)
-                                                    : dashboardSettingsRepository.save(entityToSave);
+                                            Mono<DashboardSettingsEntity> resolveRoleIdMono = (entity.getRoleId() == null || entity.getRoleId() == 0)
+                                                    ? userRoleRepository.findByName(targetRoleName)
+                                                            .map(role -> {
+                                                                entity.setRoleId(role.getId());
+                                                                return entity;
+                                                            })
+                                                            .defaultIfEmpty(entity)
+                                                    : Mono.just(entity);
 
-                                            return saveMono.flatMap(saved -> {
-                                                DashboardSettingsAuditEntity audit = new DashboardSettingsAuditEntity();
-                                                audit.setDashboardSettingsId(saved.getId());
-                                                if (saved.getMember() != null) {
-                                                    audit.setMember(saved.getMember());
-                                                }
-                                                audit.setRoleName(saved.getRoleName());
-                                                audit.setRoleOrder(saved.getRoleOrder());
-                                                audit.setChangedBy(username);
-                                                audit.setAction("UPDATE");
-                                                audit.setPreviousValues(prevJson);
-                                                audit.setNewValues(toJson(saved));
-                                                audit.setChangedAt(Instant.now());
+                                            return resolveRoleIdMono.flatMap(entityToSave -> {
+                                                Mono<DashboardSettingsEntity> saveMono = entityToSave.getId() != null
+                                                        ? dashboardSettingsRepository.update(entityToSave)
+                                                        : dashboardSettingsRepository.save(entityToSave);
 
-                                                return auditRepository.save(audit)
-                                                        .onErrorResume(e -> Mono.empty())
-                                                        .thenReturn(DashboardSettingsConverter.toDto(saved));
+                                                return saveMono.flatMap(saved -> {
+                                                    DashboardSettingsAuditEntity audit = new DashboardSettingsAuditEntity();
+                                                    audit.setDashboardSettingsId(saved.getId());
+                                                    if (saved.getMember() != null) {
+                                                        audit.setMember(saved.getMember());
+                                                    }
+                                                    audit.setRoleName(saved.getRoleName());
+                                                    audit.setRoleOrder(saved.getRoleOrder());
+                                                    audit.setChangedBy(username);
+                                                    audit.setAction("UPDATE");
+                                                    audit.setPreviousValues(prevJson);
+                                                    audit.setNewValues(toJson(saved));
+                                                    audit.setChangedAt(Instant.now());
+
+                                                    return auditRepository.save(audit)
+                                                            .onErrorResume(e -> Mono.empty())
+                                                            .thenReturn(DashboardSettingsConverter.toDto(saved));
+                                                });
                                             });
                                         });
                                     });
                         }));
     }
 
-    private Mono<Integer> resolveTargetRoleOrder(String roleName, Integer requestedOrder) {
+    private Mono<Integer> resolveTargetRoleOrder(Long memberId, String roleName, Integer requestedOrder) {
         if (requestedOrder != null && requestedOrder >= 1 && requestedOrder <= 3) {
             return Mono.just(requestedOrder);
         }
 
-        return userRoleRepository.findByName(roleName)
-                .map(UserRoleEntity::getRoleOrder)
+        Mono<Integer> byMember = memberId != null
+                ? userRoleRepository.findByMemberId(memberId)
+                        .filter(r -> r.getName() != null && r.getName().equalsIgnoreCase(roleName))
+                        .next()
+                        .mapNotNull(UserRoleEntity::getRoleOrder)
+                : Mono.empty();
+
+        return byMember
+                .switchIfEmpty(userRoleRepository.findByName(roleName).mapNotNull(UserRoleEntity::getRoleOrder))
                 .defaultIfEmpty(deriveFallbackOrder(roleName));
     }
 

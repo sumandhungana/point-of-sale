@@ -14,7 +14,9 @@ interface NavItem {
 	module?: string;
 	modules?: string[];
 	permission?: string;
+	anyPermissions?: string[];
 	roleOrder?: number;
+	maxRoleOrder?: number;
 	children?: NavItem[];
 }
 
@@ -55,16 +57,53 @@ const navItems: NavItem[] = [
 			{ title: 'Loan', path: '/others/loan', icon: '🏦', module: 'loan' },
 		],
 	},
-	// {
-	// 	title: 'REPORTS',
-	// 	path: '/reports',
-	// 	icon: '📊',
-	// 	children: [
-	// 		{ title: 'Sales Report', path: '/reports/sales', icon: '💰' },
-	// 		{ title: 'Purchase Report', path: '/reports/purchase', icon: '🛒' },
-	// 		{ title: 'Total Sale Report', path: '/reports/total-sale', icon: '📈' },
-	// 	],
-	// },
+	{
+		title: 'REPORTS',
+		path: '/reports',
+		icon: '📊',
+		children: [
+			{
+				title: 'All Reports',
+				path: '/reports/overview',
+				icon: '📋',
+				anyPermissions: [
+					'salesBill:all',
+					'purchaseBill:all',
+					'income:list',
+					'expense:list',
+					'cashbook:list',
+					'product:all',
+					'customer:list',
+					'supplier:list',
+					'loan:list',
+					'rental:list',
+					'rental:all',
+					'staffManagement:list',
+				],
+			},
+			{ title: 'Sales Report', path: '/reports/sales', icon: '💰', permission: 'salesBill:all' },
+			{ title: 'Purchase Report', path: '/reports/purchase', icon: '🛒', permission: 'purchaseBill:all' },
+			{
+				title: 'Total Sale & P&L',
+				path: '/reports/total-sale',
+				icon: '📈',
+				anyPermissions: ['salesBill:all', 'purchaseBill:all', 'income:list', 'expense:list', 'cashbook:list'],
+			},
+			{ title: 'Inventory Stock', path: '/reports/inventory', icon: '📦', permission: 'product:all' },
+			{
+				title: 'Parties Due Report',
+				path: '/reports/parties',
+				icon: '👥',
+				anyPermissions: ['customer:list', 'supplier:list'],
+			},
+			{
+				title: 'Loan, Rental & Staff',
+				path: '/reports/operations',
+				icon: '🏦',
+				anyPermissions: ['loan:list', 'rental:list', 'rental:all', 'staffManagement:list'],
+			},
+		],
+	},
 	// {
 	// 	title: 'SYSTEM',
 	// 	path: '/system',
@@ -85,12 +124,48 @@ const navItems: NavItem[] = [
 			// { title: 'Organization Subscription', path: '/settings/organization-subscription', icon: '💳', roleOrder: 1 },
 			{ title: 'User', path:'/user-management', icon: '👤', module: 'user'},
 			// { title: 'Backup', path: '/settings/backup', icon: '💾' },
-			{ title: 'Recycle Bin', path: '/settings/recycle-bin', icon: '🗑️' },
+			{
+				title: 'Recycle Bin',
+				path: '/settings/recycle-bin',
+				icon: '🗑️',
+				anyPermissions: [
+					'recycleBin:view',
+					'ownKhataBook:view',
+					'ownKhataBook:all:member',
+					'ownKhataBook:delete',
+					'organization:list',
+					'organization:delete',
+					'user:list',
+					'user:delete',
+				],
+			},
 			{ title: 'Role & Permission', path: '/role', icon: '🔒', module: 'roleAndPermissions' },
 			{ title: 'App Setting', path: '/app-settings', icon: '⚙️', module: 'appSettings' },
-			// { title: 'Bills & Print Selling', path: '/bills-and-print-selling', icon: '📄' },
-			{ title: 'Business Setting', path: '/settings/business', icon: '🏢' },
-			{ title: 'Dashboard Setting', path: '/settings/dashboard', icon: '📊' },
+			{
+				title: 'API & Notifications',
+				path: '/settings/integrations',
+				icon: '🔌',
+				module: 'integrationSettings',
+			},
+			{
+				title: 'Bills & Print Settings',
+				path: '/bills-and-print-selling',
+				icon: '📄',
+				module: 'billsAndPrintSettings',
+			},
+			{
+				title: 'Business Setting',
+				path: '/settings/business',
+				icon: '🏢',
+				anyPermissions: [
+					'ownKhataBook:all:member',
+					'ownKhataBook:view',
+					'ownKhataBook:onboarding',
+					'ownKhataBook:update',
+					'ownKhataBook:delete',
+				],
+			},
+			{ title: 'Dashboard Setting', path: '/settings/dashboard', icon: '📊', maxRoleOrder: 2 },
 		],
 	},
 ];
@@ -98,7 +173,10 @@ const navItems: NavItem[] = [
 export const Sidebar = () => {
 	const location = useLocation();
 	const navigate = useNavigate();
-	const { hasModule, hasPermission, userRoleOrder } = usePermission();
+	const { hasModule, hasPermission, hasAnyPermission, userRoleOrder, isOwnKhataBookOnly } = usePermission();
+	const canSwitchKhataBooks = !isOwnKhataBookOnly && hasAnyPermission(['ownKhataBook:all:member', 'ownKhataBook:switch']);
+	const canOnboardKhataBook = !isOwnKhataBookOnly && hasPermission('ownKhataBook:onboarding');
+	const canViewSelectedMember = hasPermission('ownKhataBook:selected');
 	const { settings } = useAppSettings();
 
 	const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -214,7 +292,7 @@ export const Sidebar = () => {
 	useEffect(() => {
 		let isMounted = true;
 		const fetchKhataBooks = async () => {
-			if (isPopupOpen) {
+			if (isPopupOpen && canSwitchKhataBooks) {
 				setLoading(true);
 				setError(null);
 				try {
@@ -233,8 +311,11 @@ export const Sidebar = () => {
 		return () => {
 			isMounted = false;
 		};
-	}, [isPopupOpen]);
+	}, [isPopupOpen, canSwitchKhataBooks]);
 	useEffect(() => {
+		if (!canViewSelectedMember) {
+			return;
+		}
 		let isMounted = true;
 
 		const fetchCurrentKhataBook = async () => {
@@ -266,7 +347,7 @@ export const Sidebar = () => {
 		return () => {
 			isMounted = false;
 		};
-	}, []);
+	}, [canViewSelectedMember]);
 
 	const isActive = (path: string, item: NavItem) => {
 		if (path === '/') return false;
@@ -304,10 +385,16 @@ export const Sidebar = () => {
 				if (item.roleOrder !== undefined && userRoleOrder !== item.roleOrder) {
 					return false;
 				}
+				if (item.maxRoleOrder !== undefined && userRoleOrder > item.maxRoleOrder) {
+					return false;
+				}
 				if (item.modules && !item.modules.some((m) => hasModule(m))) {
 					return false;
 				}
 				if (item.module && !hasModule(item.module)) {
+					return false;
+				}
+				if (item.anyPermissions && !hasAnyPermission(item.anyPermissions)) {
 					return false;
 				}
 				return !(item.permission && !hasPermission(item.permission));
@@ -424,7 +511,13 @@ export const Sidebar = () => {
 					</button>
 				</div>
 
-				<div className="user-section" onClick={() => setIsPopupOpen(true)}>
+				<div
+					className="user-section"
+					onClick={() => {
+						if (canSwitchKhataBooks) setIsPopupOpen(true);
+					}}
+					style={canSwitchKhataBooks ? undefined : { cursor: 'default' }}
+				>
 					<div className="user-profile" style={{ display: 'flex', flexDirection: 'column' }}>
 						<div
 							className="avatar"
@@ -508,9 +601,11 @@ export const Sidebar = () => {
 									})
 								)}
 							</div>
-							<button type="button" className="add-button" onClick={handleAddKhataBook}>
-								<span>Add New KhataBook</span>
-							</button>
+							{canOnboardKhataBook && (
+								<button type="button" className="add-button" onClick={handleAddKhataBook}>
+									<span>Add New KhataBook</span>
+								</button>
+							)}
 						</div>
 					</div>,
 					document.body

@@ -5,11 +5,16 @@ import com.puff.tech.onboarding.repository.MemberEntity;
 import com.puff.tech.onboarding.repository.MemberRepository;
 import com.puff.tech.onboarding.repository.UserInfoEntity;
 import com.puff.tech.onboarding.repository.UserMemberRepository;
+import com.puff.tech.recyclebin.enums.RecycleBinEntityType;
+import com.puff.tech.recyclebin.repository.RecycleBinEntity;
+import com.puff.tech.recyclebin.repository.RecycleBinRepository;
 import com.puff.tech.security.UseCaseContext;
 import com.puff.tech.usermanagement.repository.UserRoleRepository;
 import jakarta.inject.Singleton;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.stream.Collectors;
 
 @Singleton
 public class GetAllOrganizationUC implements FluxUC<GetAllOrganizationUCRequest, GetAllOrganizationUCResponse> {
@@ -17,18 +22,25 @@ public class GetAllOrganizationUC implements FluxUC<GetAllOrganizationUCRequest,
     private final MemberRepository memberRepository;
     private final UserMemberRepository userMemberRepository;
     private final UserRoleRepository userRoleRepository;
+    private final RecycleBinRepository recycleBinRepository;
 
     public GetAllOrganizationUC(MemberRepository memberRepository,
                                 UserMemberRepository userMemberRepository,
-                                UserRoleRepository userRoleRepository) {
+                                UserRoleRepository userRoleRepository,
+                                RecycleBinRepository recycleBinRepository) {
         this.memberRepository = memberRepository;
         this.userMemberRepository = userMemberRepository;
         this.userRoleRepository = userRoleRepository;
+        this.recycleBinRepository = recycleBinRepository;
     }
 
     @Override
     public Flux<GetAllOrganizationUCResponse> execute(GetAllOrganizationUCRequest request, UseCaseContext context) {
-        return memberRepository.findByRefMemberIdOrderByCreatedAtDesc(0L)
+        return recycleBinRepository.findByEntityTypeAndRestoredFalse(RecycleBinEntityType.ORGANIZATION)
+                .map(RecycleBinEntity::getEntityId)
+                .collect(Collectors.toSet())
+                .flatMapMany(deletedOrgIds -> memberRepository.findByRefMemberIdOrderByCreatedAtDesc(0L)
+                        .filter(member -> member.getId() != null && !deletedOrgIds.contains(member.getId())))
                 .flatMapSequential(member ->
                         userMemberRepository.findByMemberId(member.getId())
                                 .next()

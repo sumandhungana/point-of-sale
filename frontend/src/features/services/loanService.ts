@@ -15,7 +15,28 @@ interface RestResponse<T> {
 }
 
 export type LenderType = 'BANK' | 'PERSON' | 'INSTITUTION' | 'OTHER';
-export type InterestType = 'REDUCING' | 'FLAT';
+export type InterestType = 'REDUCING' | 'FLAT' | 'INTEREST_ONLY' | 'OTHER';
+
+export const isFlexibleLoanType = (type?: string): boolean => {
+    const normalized = (type || '').trim().toUpperCase();
+    return normalized === 'OTHER' || normalized === 'FLEXIBLE';
+};
+
+export const getInterestTypeLabel = (type?: string): string => {
+    switch ((type || '').trim().toUpperCase()) {
+        case 'REDUCING':
+            return 'Monthly Installment';
+        case 'INTEREST_ONLY':
+            return 'Only Interest';
+        case 'FLAT':
+            return 'Monthly Installment + Interest';
+        case 'OTHER':
+        case 'FLEXIBLE':
+            return 'Other (Flexible / Pay Anytime)';
+        default:
+            return type || 'Monthly Installment';
+    }
+};
 export type LoanStatus = 'ACTIVE' | 'CLOSED' | 'OVERDUE';
 export type TransactionType = 'PAYMENT_GIVEN' | 'PAYMENT_RECEIVED';
 export type PaymentMode = 'CASH' | 'BANK_TRANSFER' | 'CHEQUE' | 'DIGITAL';
@@ -124,6 +145,28 @@ export const calculateEMI = (
         return { monthlyEmi: 0, totalInterest: 0, totalPayable: 0 };
     }
 
+    if (isFlexibleLoanType(type)) {
+        const years = tenureMonths / 12;
+        const totalInterest = (principal * annualRate * years) / 100;
+        const totalPayable = principal + totalInterest;
+        return {
+            monthlyEmi: 0,
+            totalInterest: Math.round(totalInterest * 100) / 100,
+            totalPayable: Math.round(totalPayable * 100) / 100,
+        };
+    }
+
+    if (type === 'INTEREST_ONLY') {
+        const monthlyInterest = Math.round(((principal * annualRate) / 100 / 12) * 100) / 100;
+        const totalInterest = Math.round(monthlyInterest * tenureMonths * 100) / 100;
+        const totalPayable = Math.round((principal + totalInterest) * 100) / 100;
+        return {
+            monthlyEmi: monthlyInterest,
+            totalInterest,
+            totalPayable,
+        };
+    }
+
     if (type === 'FLAT') {
         const years = tenureMonths / 12;
         const totalInterest = (principal * annualRate * years) / 100;
@@ -167,6 +210,10 @@ export const generateAmortizationSchedule = (
     startDateStr: string,
     type: InterestType = 'REDUCING'
 ): EMIScheduleItem[] => {
+    if (isFlexibleLoanType(type)) {
+        return [];
+    }
+
     const { monthlyEmi, totalInterest } = calculateEMI(principal, annualRate, tenureMonths, type);
     const schedule: EMIScheduleItem[] = [];
     const monthlyRate = annualRate / 12 / 100;
@@ -182,7 +229,10 @@ export const generateAmortizationSchedule = (
         let interest = 0;
         let principalPart = 0;
 
-        if (type === 'FLAT') {
+        if (type === 'INTEREST_ONLY') {
+            interest = monthlyEmi;
+            principalPart = i === tenureMonths ? balance : 0;
+        } else if (type === 'FLAT') {
             interest = totalInterest / tenureMonths;
             principalPart = monthlyEmi - interest;
         } else {

@@ -596,8 +596,10 @@ const Dashboard: React.FC = () => {
               ) : null}
             </div>
 
-        {/* Income & Expense summary (shown to anyone who can list income or expenses) */}
-        {(showIncomeSummary || showExpenseSummary) && (
+        {/* Income & Expense summary (controlled via Dashboard Setting + income/expense permissions) */}
+        {configLoaded &&
+          (dashboardConfig?.showFinanceSummary ?? true) &&
+          (showIncomeSummary || showExpenseSummary) && (
           <FinanceDashboardSummary
             incomes={showIncomeSummary ? incomeEntries : []}
             expenses={showExpenseSummary ? expenseEntries : []}

@@ -25,6 +25,8 @@ public class UserInfoEntity {
     private String phoneNumber;
     private String email;
     private Boolean enable = true;
+    @MappedProperty("own_khatabook_only")
+    private Boolean ownKhataBookOnly = false;
     private String permission = "USER";
     private String role = "ADMIN";
 

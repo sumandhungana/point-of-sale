@@ -27,6 +27,8 @@ public enum Module {
     LOAN_MANAGEMENT("loan", "Loan"),
     STAFF_ATTENDANCE("staffAttendance", "Staff Attendance"),
     APP_SETTINGS("appSettings", "App Settings"),
+    BILLS_PRINT_SETTINGS("billsAndPrintSettings", "Bills & Print Settings"),
+    INTEGRATION_SETTINGS("integrationSettings", "API & Notifications"),
     DEPOSIT("deposit", "Deposit"),
     INCOME("income", "Income"),
     EXPENSE("expense", "Expense"),

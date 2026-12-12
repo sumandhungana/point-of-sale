@@ -32,7 +32,6 @@ import { AddPayments } from './features/staffpayment/AddPayments';
 import { AddKhataBook } from './features/onboarding/pages/AddKhataBook';
 import { Service } from './pages/Service';
 import { AddService } from './pages/AddService';
-import { API } from './pages/API';
 import Navbar from './components/Navbar';
 import { SMS } from './pages/SMS';
 import { AddSMS } from './pages/AddSMS';
@@ -79,6 +78,8 @@ import { Products } from "@/features/inventoryManagement/pages/Products";
 import { LoanManagement } from "@/features/loan/pages/LoanManagement";
 import { LoanStatement } from "@/features/loan/pages/LoanStatement";
 import { AddLoan } from "@/features/loan/pages/AddLoan";
+import { ReportsPage } from "@/features/reports/pages/ReportsPage";
+import { IntegrationSettingsPage } from "@/features/settings/pages/IntegrationSettingsPage";
 import { ProtectedRoute } from './core/rbac/ProtectedRoute';
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -567,10 +568,22 @@ const App: React.FC = () => {
             }
           />
           <Route
+            path="/settings/integrations"
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredModule="integrationSettings">
+                  <IntegrationSettingsPage />
+                </ProtectedRoute>
+              </PrivateRoute>
+            }
+          />
+          <Route
             path="/settings/api"
             element={
               <PrivateRoute>
-                <API />
+                <ProtectedRoute requiredModule="integrationSettings">
+                  <IntegrationSettingsPage />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -636,7 +649,19 @@ const App: React.FC = () => {
             path="/bills-and-print-selling"
             element={
               <PrivateRoute>
-                <BillsAndPrintSelling />
+                <ProtectedRoute requiredModule="billsAndPrintSettings">
+                  <BillsAndPrintSelling />
+                </ProtectedRoute>
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/settings/bills-print"
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredModule="billsAndPrintSettings">
+                  <BillsAndPrintSelling />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -730,29 +755,34 @@ const App: React.FC = () => {
           />
           <Route path="/" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
           
-          {/* Reports Routes */}
+          {/* Reports Routes — single persistent wrapper keeps Sidebar/Navbar mounted across report tab switches */}
           <Route
-            path="/reports/sales"
-            element={
-              <PrivateRoute>
-                <div>Sales Report Page</div>
-              </PrivateRoute>
-            }
+            path="/reports"
+            element={<Navigate to="/reports/overview" replace />}
           />
 
           <Route
-            path="/reports/purchase"
+            path="/reports/*"
             element={
               <PrivateRoute>
-                <div>Purchase Report Page</div>
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="/reports/total-sale"
-            element={
-              <PrivateRoute>
-                <div>Total Sale Report Page</div>
+                <ProtectedRoute
+                  requiredAnyPermissions={[
+                    'salesBill:all',
+                    'purchaseBill:all',
+                    'income:list',
+                    'expense:list',
+                    'cashbook:list',
+                    'product:all',
+                    'customer:list',
+                    'supplier:list',
+                    'loan:list',
+                    'rental:list',
+                    'rental:all',
+                    'staffManagement:list',
+                  ]}
+                >
+                  <ReportsPage />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -804,7 +834,20 @@ const App: React.FC = () => {
             path="/settings/recycle-bin"
             element={
               <PrivateRoute>
-                <RecycleBin />
+                <ProtectedRoute
+                  requiredAnyPermissions={[
+                    'recycleBin:view',
+                    'ownKhataBook:view',
+                    'ownKhataBook:all:member',
+                    'ownKhataBook:delete',
+                    'organization:list',
+                    'organization:delete',
+                    'user:list',
+                    'user:delete',
+                  ]}
+                >
+                  <RecycleBin />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -820,7 +863,17 @@ const App: React.FC = () => {
             path="/settings/business"
             element={
               <PrivateRoute>
-                <BusinessSetting/>
+                <ProtectedRoute
+                  requiredAnyPermissions={[
+                    'ownKhataBook:all:member',
+                    'ownKhataBook:view',
+                    'ownKhataBook:onboarding',
+                    'ownKhataBook:update',
+                    'ownKhataBook:delete',
+                  ]}
+                >
+                  <BusinessSetting/>
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -838,7 +891,9 @@ const App: React.FC = () => {
             path="/settings/dashboard"
             element={
               <PrivateRoute>
-                <DashboardSetting/>
+                <ProtectedRoute maxRoleOrder={2}>
+                  <DashboardSetting/>
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />

@@ -62,7 +62,9 @@ public class GetRecycleBinItemsUC implements FluxUC<GetRecycleBinItemsUCRequest,
                 .snapshot(entity.getSnapshot())
                 .deletedBy(entity.getDeletedBy())
                 .deletedAt(entity.getDeletedAt())
-                .restorable(type == RecycleBinEntityType.KHATABOOK)
+                .restorable(type == RecycleBinEntityType.KHATABOOK
+                        || type == RecycleBinEntityType.ORGANIZATION
+                        || type == RecycleBinEntityType.USER)
                 .build();
     }
 }

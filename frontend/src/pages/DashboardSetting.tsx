@@ -8,6 +8,7 @@ import {
   DashboardWidgetDefinition,
   ConfigurableRole,
   fetchConfigurableRoles,
+  fetchCallerRoleInfo,
   fetchRoleDashboardSettingApi,
   saveRoleDashboardSettingApi,
   resetRoleDashboardSettingApi,
@@ -20,13 +21,15 @@ import { getDashboardPaymentTotals } from '@/services/paymentService';
 import { fetchStaff } from '@/features/services/staffService';
 import { getAllSalesBill, GetAllSalesBillResponse } from '@/features/services/salesBillService';
 import { fetchPurchases, GetAllPurchaseBillResponse } from '@/features/services/purchaseBillService';
-import { fetchFinanceEntries } from '@/features/services/financeService';
+import { fetchFinanceEntries, FinanceEntry } from '@/features/services/financeService';
+import { FinanceDashboardSummary } from '@/features/finance/components/FinanceDashboardSummary';
 import { getProduct, Item } from '@/features/services/productService';
 import { getAllOrganization } from '@/features/services/organizationService';
 import { fetchRoles } from '@/features/services/permissionService';
 import { fetchUsers } from '@/features/services/userService';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { useAuth } from '@/core/auth/AuthContext';
+import { usePermission } from '@/core/rbac/usePermission';
 import '../styles/Dashboard.css';
 import '../styles/DashboardSetting.css';
 
@@ -42,11 +45,20 @@ interface MonthlyBarPoint {
 export const DashboardSetting: React.FC = () => {
   const { formatCurrency, formatNumber } = useAppSettings();
   const { user } = useAuth();
+  const { hasModule, hasPermission, isSuperAdmin } = usePermission();
 
   const callerRole = user?.role || 'Admin';
-  const callerOrder = resolveRoleOrder(callerRole);
+  const [callerOrder, setCallerOrder] = useState<number>(
+    () => user?.roleOrder ?? resolveRoleOrder(callerRole)
+  );
+  const [callerAllowsSystemMonitor, setCallerAllowsSystemMonitor] = useState<boolean>(
+    () => (user?.roleOrder ?? resolveRoleOrder(callerRole)) === 1
+  );
 
   const [configurableRoles, setConfigurableRoles] = useState<ConfigurableRole[]>([]);
+  const [roleSettingsMap, setRoleSettingsMap] = useState<Record<string, RoleDashboardSetting>>({});
+  const [callerOwnSetting, setCallerOwnSetting] = useState<RoleDashboardSetting | null>(null);
+  const [activeTab, setActiveTab] = useState<'designer' | 'overview'>('designer');
   const [selectedRole, setSelectedRole] = useState<string>('');
   const [setting, setSetting] = useState<RoleDashboardSetting>({
     roleName: '',
@@ -56,7 +68,8 @@ export const DashboardSetting: React.FC = () => {
     showSupplierChart: true,
     showCustomerChart: true,
     showInventoryChart: true,
-    showSystemMonitor: true,
+    showSystemMonitor: false,
+    showFinanceSummary: true,
   });
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -83,11 +96,28 @@ export const DashboardSetting: React.FC = () => {
   const [purchases, setPurchases] = useState<GetAllPurchaseBillResponse[]>([]);
   const [salesBills, setSalesBills] = useState<GetAllSalesBillResponse[]>([]);
   const [inventoryItems, setInventoryItems] = useState<Item[]>([]);
+  const [incomeEntries, setIncomeEntries] = useState<FinanceEntry[]>([]);
+  const [expenseEntries, setExpenseEntries] = useState<FinanceEntry[]>([]);
+  const [cashbookEntries, setCashbookEntries] = useState<FinanceEntry[]>([]);
 
-  // Fetch live metrics and datasets
+  // Fetch live metrics and datasets (only for modules/permissions granted to the caller)
   useEffect(() => {
     async function fetchLiveData() {
       try {
+        const canAccessCustomers = isSuperAdmin || hasModule('customer') || hasPermission('customer:list') || hasPermission('customer:all') || hasPermission('customer:view');
+        const canAccessSuppliers = isSuperAdmin || hasModule('supplier') || hasPermission('supplier:list') || hasPermission('supplier:all') || hasPermission('supplier:view');
+        const canAccessStaff = isSuperAdmin || hasModule('staffManagement') || hasModule('staffAttendance') || hasPermission('staffManagement:list') || hasPermission('staffManagement:all');
+        const canAccessSales = isSuperAdmin || hasModule('salesBill') || hasPermission('salesBill:all') || hasPermission('salesBill:generate') || hasPermission('salesBill:list');
+        const canAccessPurchases = isSuperAdmin || hasModule('purchaseBill') || hasPermission('purchaseBill:all') || hasPermission('purchaseBill:generate') || hasPermission('purchaseBill:list');
+        const canAccessExpenses = isSuperAdmin || hasPermission('expense:list');
+        const canAccessIncomes = isSuperAdmin || hasPermission('income:list');
+        const canAccessCashbook = isSuperAdmin || hasPermission('cashbook:list');
+        const canAccessProducts = isSuperAdmin || hasModule('product') || hasModule('inventory') || hasPermission('product:all') || hasPermission('product:single');
+        const canAccessUsers = isSuperAdmin || hasModule('user') || hasPermission('user:list') || hasPermission('user:all');
+        const canAccessOrgs = isSuperAdmin || hasModule('organization') || hasPermission('organization:list') || hasPermission('organization:all');
+        const canAccessRoles = isSuperAdmin || hasModule('roleAndPermissions') || hasPermission('roleAndPermissions:list') || hasPermission('role:all');
+        const canAccessPayments = isSuperAdmin || hasModule('customer') || hasModule('supplier') || hasPermission('customer:payment') || hasPermission('supplier:payment');
+
         const [
           customersData,
           suppliersData,
@@ -102,18 +132,18 @@ export const DashboardSetting: React.FC = () => {
           orgsData,
           rolesData,
         ] = await Promise.allSettled([
-          getCustomers(),
-          getSuppliers(),
-          fetchStaff(),
-          getAllSalesBill(),
-          fetchPurchases(),
-          fetchFinanceEntries('expense'),
-          fetchFinanceEntries('income'),
-          fetchFinanceEntries('cashbook'),
-          getProduct(),
-          fetchUsers(),
-          getAllOrganization(),
-          fetchRoles(),
+          canAccessCustomers ? getCustomers() : Promise.resolve([]),
+          canAccessSuppliers ? getSuppliers() : Promise.resolve([]),
+          canAccessStaff ? fetchStaff() : Promise.resolve([]),
+          canAccessSales ? getAllSalesBill() : Promise.resolve([]),
+          canAccessPurchases ? fetchPurchases() : Promise.resolve([]),
+          canAccessExpenses ? fetchFinanceEntries('expense') : Promise.resolve([]),
+          canAccessIncomes ? fetchFinanceEntries('income') : Promise.resolve([]),
+          canAccessCashbook ? fetchFinanceEntries('cashbook') : Promise.resolve([]),
+          canAccessProducts ? getProduct() : Promise.resolve([]),
+          canAccessUsers ? fetchUsers() : Promise.resolve([]),
+          canAccessOrgs ? getAllOrganization() : Promise.resolve([]),
+          canAccessRoles ? fetchRoles() : Promise.resolve([]),
         ]);
 
         if (customersData.status === 'fulfilled') {
@@ -136,19 +166,25 @@ export const DashboardSetting: React.FC = () => {
           setTotalPurchase(purchaseList.length);
         }
         if (expensesData.status === 'fulfilled') {
-          setTotalExpenses(Array.isArray(expensesData.value) ? expensesData.value.length : 0);
+          const list = Array.isArray(expensesData.value) ? expensesData.value : [];
+          setExpenseEntries(list);
+          setTotalExpenses(list.length);
         }
         if (incomesData.status === 'fulfilled') {
-          setTotalIncome(Array.isArray(incomesData.value) ? incomesData.value.length : 0);
+          const list = Array.isArray(incomesData.value) ? incomesData.value : [];
+          setIncomeEntries(list);
+          setTotalIncome(list.length);
         }
         if (cashbooksData.status === 'fulfilled') {
-          setTotalCashbook(Array.isArray(cashbooksData.value) ? cashbooksData.value.length : 0);
+          const list = Array.isArray(cashbooksData.value) ? cashbooksData.value : [];
+          setCashbookEntries(list);
+          setTotalCashbook(list.length);
         }
         if (itemsData.status === 'fulfilled') {
           const pData = itemsData.value;
           const itemList: Item[] = Array.isArray(pData) ? pData : (pData?.items || []);
           setInventoryItems(itemList);
-          setTotalItem(itemList.length || pData?.totalItems || 0);
+          setTotalItem(itemList.length || (!Array.isArray(pData) ? pData?.totalItems : 0) || 0);
         }
         if (usersData.status === 'fulfilled' && Array.isArray(usersData.value)) {
           setTotalUsers(usersData.value.length);
@@ -160,11 +196,16 @@ export const DashboardSetting: React.FC = () => {
           setTotalRoles(rolesData.value.length);
         }
 
-        try {
-          const totals = await getDashboardPaymentTotals();
-          setTotalDue(Number(totals?.totalGiven) || 0);
-          setTotalPaid(Number(totals?.totalReceived) || 0);
-        } catch {
+        if (canAccessPayments) {
+          try {
+            const totals = await getDashboardPaymentTotals();
+            setTotalDue(Number(totals?.totalGiven) || 0);
+            setTotalPaid(Number(totals?.totalReceived) || 0);
+          } catch {
+            setTotalDue(0);
+            setTotalPaid(0);
+          }
+        } else {
           setTotalDue(0);
           setTotalPaid(0);
         }
@@ -175,25 +216,69 @@ export const DashboardSetting: React.FC = () => {
     void fetchLiveData();
   }, []);
 
-  // Load roles available to configure according to role order
+  // Load caller's real DB roleOrder + caller's own System Monitor access + configurable target roles
   useEffect(() => {
     async function loadRoles() {
       setLoading(true);
       try {
-        const roles = await fetchConfigurableRoles(callerRole);
+        const [callerInfo, allRoles, callerOwnSetting] = await Promise.all([
+          fetchCallerRoleInfo(),
+          fetchRoles().catch(() => []),
+          fetchRoleDashboardSettingApi(callerRole),
+        ]);
+
+        let resolvedOrder = callerInfo?.roleOrder ?? user?.roleOrder;
+        if (resolvedOrder === undefined || resolvedOrder === null) {
+          const normalizedCaller = callerRole.trim().toLowerCase();
+          const matchedRole = allRoles.find(
+            (r) =>
+              (r.name && r.name.trim().toLowerCase() === normalizedCaller) ||
+              String(r.id) === String(callerRole)
+          );
+          resolvedOrder = matchedRole?.roleOrder ?? resolveRoleOrder(callerRole);
+        }
+        setCallerOrder(resolvedOrder);
+
+        // Super Admin (Order 1) always controls System Monitor; Order 2+ only sees it if granted in their own Dashboard Setting
+        setCallerOwnSetting(callerOwnSetting);
+        const sysMonitorGranted = resolvedOrder === 1 || Boolean(callerOwnSetting?.showSystemMonitor);
+        setCallerAllowsSystemMonitor(sysMonitorGranted);
+
+        const roles = await fetchConfigurableRoles(callerRole, resolvedOrder);
         setConfigurableRoles(roles);
 
         if (roles.length > 0) {
+          const allSettingsList = await Promise.all(
+            roles.map((r) => fetchRoleDashboardSettingApi(callerRole, r.name))
+          );
+          const nextMap: Record<string, RoleDashboardSetting> = {};
+          roles.forEach((r, idx) => {
+            const fetched = allSettingsList[idx];
+            if (fetched) {
+              nextMap[r.name] = {
+                ...fetched,
+                rows: Array.isArray(fetched.rows) ? fetched.rows : [],
+                roleId: r.id ? r.id : (fetched.roleId ?? 0),
+                showSystemMonitor: sysMonitorGranted ? fetched.showSystemMonitor : false,
+              };
+            }
+          });
+          setRoleSettingsMap(nextMap);
+
           const initialRoleObj = roles[0];
           const initialRole = initialRoleObj.name;
           setSelectedRole(initialRole);
-          const initialSetting = await fetchRoleDashboardSettingApi(initialRole);
+          const initialSetting = nextMap[initialRole] || (await fetchRoleDashboardSettingApi(callerRole, initialRole));
           const roleId = initialRoleObj?.id ? initialRoleObj.id : (initialSetting.roleId ?? 0);
           setSetting({
             ...initialSetting,
             rows: Array.isArray(initialSetting.rows) ? initialSetting.rows : [],
             roleId,
+            showSystemMonitor: sysMonitorGranted ? initialSetting.showSystemMonitor : false,
           });
+        } else {
+          setRoleSettingsMap({});
+          setSelectedRole('');
         }
       } catch (err) {
         console.error('Error loading configurable roles:', err);
@@ -203,7 +288,7 @@ export const DashboardSetting: React.FC = () => {
       }
     }
     void loadRoles();
-  }, [callerRole]);
+  }, [callerRole, user?.roleOrder]);
 
   // When selected role changes in dropdown, fetch its setting from backend API
   const handleRoleChange = async (newRoleName: string) => {
@@ -211,13 +296,19 @@ export const DashboardSetting: React.FC = () => {
     setActiveRowIdx(0);
     try {
       const targetRoleObj = configurableRoles.find((r) => r.name === newRoleName);
-      const loaded = await fetchRoleDashboardSettingApi(newRoleName);
+      const loaded = await fetchRoleDashboardSettingApi(callerRole, newRoleName);
       const roleId = targetRoleObj?.id ? targetRoleObj.id : (loaded.roleId ?? 0);
-      setSetting({
+      const nextLoaded: RoleDashboardSetting = {
         ...loaded,
         rows: Array.isArray(loaded.rows) ? loaded.rows : [],
         roleId,
-      });
+        showSystemMonitor: callerAllowsSystemMonitor ? loaded.showSystemMonitor : false,
+      };
+      setSetting(nextLoaded);
+      setRoleSettingsMap((prev) => ({
+        ...prev,
+        [newRoleName]: nextLoaded,
+      }));
     } catch (err) {
       console.error('Error fetching role setting:', err);
     }
@@ -230,17 +321,20 @@ export const DashboardSetting: React.FC = () => {
     return map;
   }, []);
 
-  // Filter available widgets
+  // Filter available widgets (hide system telemetry widgets when System Monitor is not granted)
   const filteredWidgets = useMemo(() => {
-    if (!searchFilter.trim()) return AVAILABLE_WIDGETS;
+    const base = callerAllowsSystemMonitor
+      ? AVAILABLE_WIDGETS
+      : AVAILABLE_WIDGETS.filter((w) => w.category !== 'system');
+    if (!searchFilter.trim()) return base;
     const q = searchFilter.toLowerCase();
-    return AVAILABLE_WIDGETS.filter(
+    return base.filter(
       (w) =>
         w.title.toLowerCase().includes(q) ||
         w.subtitle.toLowerCase().includes(q) ||
         w.category.toLowerCase().includes(q)
     );
-  }, [searchFilter]);
+  }, [searchFilter, callerAllowsSystemMonitor]);
 
   // Safe normalized rows array
   const rows = useMemo(() => {
@@ -624,9 +718,18 @@ export const DashboardSetting: React.FC = () => {
         roleName: selectedRole,
         roleOrder: roleOrder,
         dashboardType: dashboardType as any,
+        showSystemMonitor: callerAllowsSystemMonitor ? setting.showSystemMonitor : false,
       });
       if (saved) {
-        setSetting(saved);
+        const syncedSaved: RoleDashboardSetting = {
+          ...saved,
+          showSystemMonitor: callerAllowsSystemMonitor ? saved.showSystemMonitor : false,
+        };
+        setSetting(syncedSaved);
+        setRoleSettingsMap((prev) => ({
+          ...prev,
+          [selectedRole]: syncedSaved,
+        }));
       }
       toast.success(`Dashboard settings for role "${selectedRole}" saved successfully!`);
     } catch (err: any) {
@@ -643,7 +746,15 @@ export const DashboardSetting: React.FC = () => {
     if (window.confirm(`Reset dashboard settings for role "${selectedRole}" to defaults?`)) {
       try {
         const resetData = await resetRoleDashboardSettingApi(selectedRole);
-        setSetting(resetData);
+        const syncedReset: RoleDashboardSetting = {
+          ...resetData,
+          showSystemMonitor: callerAllowsSystemMonitor ? resetData.showSystemMonitor : false,
+        };
+        setSetting(syncedReset);
+        setRoleSettingsMap((prev) => ({
+          ...prev,
+          [selectedRole]: syncedReset,
+        }));
         toast.info(`Reset to default settings for "${selectedRole}"`);
       } catch (err) {
         console.error('Error resetting dashboard setting:', err);
@@ -679,10 +790,11 @@ export const DashboardSetting: React.FC = () => {
   );
 
   const enabledSectionsCount = [
+    setting.showFinanceSummary !== false,
     setting.showSupplierChart,
     setting.showCustomerChart,
     setting.showInventoryChart,
-    setting.showSystemMonitor,
+    callerAllowsSystemMonitor && setting.showSystemMonitor,
   ].filter(Boolean).length;
 
   return (
@@ -720,7 +832,9 @@ export const DashboardSetting: React.FC = () => {
                 {setting.enabled ? 'Enabled' : 'Disabled'}
               </span>
             </div>
-            <span className="ds-summary-value">{selectedRole || 'Loading...'}</span>
+            <span className="ds-summary-value">
+              {selectedRole || (loading ? 'Loading...' : 'No Roles')}
+            </span>
             <span className="ds-summary-count-sub">Click to toggle visibility</span>
           </div>
 
@@ -728,15 +842,54 @@ export const DashboardSetting: React.FC = () => {
             <div className="ds-summary-title-row">
               <span className="ds-summary-title">Visual Sections</span>
             </div>
-            <span className="ds-summary-value">{enabledSectionsCount} / 4 Active</span>
+            <span className="ds-summary-value">
+              {enabledSectionsCount} / {callerAllowsSystemMonitor ? 5 : 4} Active
+            </span>
             <span className="ds-summary-count-sub">
-              Supplier • Customer • Inventory • Monitor
+              Finance • Supplier • Customer • Inventory{callerAllowsSystemMonitor ? ' • Monitor' : ''}
             </span>
           </div>
         </div>
 
+        {/* View Tabs: Dashboard Designer vs Role Dashboard Access Overview */}
+        <div className="ds-tabs-bar" role="tablist" aria-label="Dashboard Setting Views">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'designer'}
+            className={`ds-tab-btn ${activeTab === 'designer' ? 'active' : ''}`}
+            onClick={() => setActiveTab('designer')}
+          >
+            <i className="bi bi-layout-wtf" />
+            <span>Dashboard Designer</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'overview'}
+            className={`ds-tab-btn ${activeTab === 'overview' ? 'active' : ''}`}
+            onClick={() => setActiveTab('overview')}
+          >
+            <i className="bi bi-shield-check" />
+            <span>Role Dashboard Access Overview</span>
+            <span className="ds-tab-count">
+              {configurableRoles.length + (callerOrder >= 2 && callerOwnSetting ? 1 : 0)}
+            </span>
+          </button>
+        </div>
+
+        {/* Notice when logged-in Admin/Super Admin has no configurable roles created in this org yet */}
+        {!loading && canConfigure && configurableRoles.length === 0 && (
+          <div className="ds-warning-banner" role="status">
+            <i className="bi bi-info-circle-fill" />
+            <div>
+              No target roles found in your organization for your role level ({callerOrder === 1 ? 'Order 1 & 2' : 'Order 3'}). Create a role under <strong>Roles &amp; Permissions</strong> first.
+            </div>
+          </div>
+        )}
+
         {/* Notice if logged-in user is Order 3 (Less than Admin) */}
-        {!canConfigure && (
+        {!loading && !canConfigure && (
           <div className="ds-warning-banner" role="alert">
             <i className="bi bi-exclamation-triangle-fill" />
             <div>
@@ -749,6 +902,202 @@ export const DashboardSetting: React.FC = () => {
           </div>
         )}
 
+        {activeTab === 'overview' ? (
+          <div className="ds-access-matrix-card">
+            <div className="ds-access-matrix-header">
+              <div>
+                <h3 className="ds-access-matrix-title">
+                  <i className="bi bi-shield-check text-primary" />
+                  Role Dashboard Access Overview
+                </h3>
+                <p className="ds-access-matrix-sub">
+                  See exactly which widgets and visual sections each role can view on the Dashboard. Click a configurable role row to edit it.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="ds-toolbar-btn ds-outline-btn"
+                onClick={() => setActiveTab('designer')}
+              >
+                <i className="bi bi-arrow-left" />
+                <span>Back to Designer</span>
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="ds-overview-empty">Loading role dashboard permissions...</div>
+            ) : configurableRoles.length === 0 && !callerOwnSetting ? (
+              <div className="ds-overview-empty">No configurable roles found for your role level.</div>
+            ) : (
+              <div className="ds-access-table-wrap">
+                <table className="ds-access-table">
+                  <thead>
+                    <tr>
+                      <th>Role</th>
+                      <th>Dashboard</th>
+                      <th>Widgets</th>
+                      <th>Income &amp; Expense</th>
+                      <th>Supplier Chart</th>
+                      <th>Customer Chart</th>
+                      <th>Inventory Chart</th>
+                      {callerAllowsSystemMonitor && <th>System Monitor</th>}
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {callerOrder >= 2 && callerOwnSetting && (
+                      <tr className="ds-access-row-self">
+                        <td>
+                          <div className="ds-access-role-cell">
+                            <span className="ds-access-role-name">{callerRole}</span>
+                            <span className="ds-access-order-pill order-self">
+                              Order {callerOrder} • Your Role
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`ds-access-pill ${callerOwnSetting.enabled ? 'on' : 'off'}`}>
+                            {callerOwnSetting.enabled ? 'Enabled' : 'Disabled'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className="ds-access-widget-summary">
+                            {(Array.isArray(callerOwnSetting.rows) ? callerOwnSetting.rows : []).reduce(
+                              (sum, r) => sum + (Array.isArray(r.widgets) ? r.widgets.length : 0),
+                              0
+                            )}{' '}
+                            widgets
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`ds-access-pill ${callerOwnSetting.showFinanceSummary !== false ? 'on' : 'off'}`}>
+                            {callerOwnSetting.showFinanceSummary !== false ? 'Granted' : 'Hidden'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`ds-access-pill ${callerOwnSetting.showSupplierChart ? 'on' : 'off'}`}>
+                            {callerOwnSetting.showSupplierChart ? 'Granted' : 'Hidden'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`ds-access-pill ${callerOwnSetting.showCustomerChart ? 'on' : 'off'}`}>
+                            {callerOwnSetting.showCustomerChart ? 'Granted' : 'Hidden'}
+                          </span>
+                        </td>
+                        <td>
+                          <span className={`ds-access-pill ${callerOwnSetting.showInventoryChart ? 'on' : 'off'}`}>
+                            {callerOwnSetting.showInventoryChart ? 'Granted' : 'Hidden'}
+                          </span>
+                        </td>
+                        {callerAllowsSystemMonitor && (
+                          <td>
+                            <span className={`ds-access-pill ${callerOwnSetting.showSystemMonitor ? 'on' : 'off'}`}>
+                              {callerOwnSetting.showSystemMonitor ? 'Granted' : 'Not Granted'}
+                            </span>
+                          </td>
+                        )}
+                        <td>
+                          <span className="ds-access-readonly-tag">Assigned</span>
+                        </td>
+                      </tr>
+                    )}
+
+                    {configurableRoles.map((roleObj) => {
+                      const isCurrentSelected = roleObj.name === selectedRole;
+                      const roleCfg = isCurrentSelected ? setting : roleSettingsMap[roleObj.name];
+                      const roleRows = Array.isArray(roleCfg?.rows) ? roleCfg.rows : [];
+                      const widgetCount = roleRows.reduce(
+                        (sum, r) => sum + (Array.isArray(r.widgets) ? r.widgets.length : 0),
+                        0
+                      );
+                      const widgetNames = roleRows
+                        .flatMap((r) => (Array.isArray(r.widgets) ? r.widgets : []))
+                        .map((id) => widgetMap.get(id)?.title || id)
+                        .join(', ');
+
+                      return (
+                        <tr
+                          key={roleObj.name}
+                          className={`ds-access-row-configurable ${isCurrentSelected ? 'is-selected' : ''}`}
+                          onClick={() => {
+                            void handleRoleChange(roleObj.name);
+                            setActiveTab('designer');
+                          }}
+                          title={`Click to view and configure dashboard access for ${roleObj.name}`}
+                        >
+                          <td>
+                            <div className="ds-access-role-cell">
+                              <span className="ds-access-role-name">{roleObj.name}</span>
+                              <span className={`ds-access-order-pill order-${roleObj.roleOrder}`}>
+                                Order {roleObj.roleOrder}
+                              </span>
+                            </div>
+                          </td>
+                          <td>
+                            <span className={`ds-access-pill ${roleCfg?.enabled !== false ? 'on' : 'off'}`}>
+                              {roleCfg?.enabled !== false ? 'Enabled' : 'Disabled'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="ds-access-widget-summary" title={widgetNames || 'No widgets placed'}>
+                              {widgetCount} {widgetCount === 1 ? 'widget' : 'widgets'} ({roleRows.length}{' '}
+                              {roleRows.length === 1 ? 'row' : 'rows'})
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`ds-access-pill ${roleCfg?.showFinanceSummary !== false ? 'on' : 'off'}`}>
+                              {roleCfg?.showFinanceSummary !== false ? 'On' : 'Off'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`ds-access-pill ${roleCfg?.showSupplierChart ? 'on' : 'off'}`}>
+                              {roleCfg?.showSupplierChart ? 'On' : 'Off'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`ds-access-pill ${roleCfg?.showCustomerChart ? 'on' : 'off'}`}>
+                              {roleCfg?.showCustomerChart ? 'On' : 'Off'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`ds-access-pill ${roleCfg?.showInventoryChart ? 'on' : 'off'}`}>
+                              {roleCfg?.showInventoryChart ? 'On' : 'Off'}
+                            </span>
+                          </td>
+                          {callerAllowsSystemMonitor && (
+                            <td>
+                              <span
+                                className={`ds-access-pill ${
+                                  roleCfg?.showSystemMonitor ? 'on' : 'off'
+                                }`}
+                              >
+                                {roleCfg?.showSystemMonitor ? 'On' : 'Off'}
+                              </span>
+                            </td>
+                          )}
+                          <td>
+                            <button
+                              type="button"
+                              className={`ds-access-edit-btn ${isCurrentSelected ? 'active' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleRoleChange(roleObj.name);
+                                setActiveTab('designer');
+                              }}
+                            >
+                              {isCurrentSelected ? 'Edit in Designer' : 'Configure'}
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         {/* Unified Fluid Toolbar */}
         <div className="ds-toolbar">
           <button
@@ -855,6 +1204,18 @@ export const DashboardSetting: React.FC = () => {
             <label className="section-checkbox-label">
               <input
                 type="checkbox"
+                checked={setting.showFinanceSummary !== false}
+                onChange={(e) =>
+                  setSetting((prev) => ({ ...prev, showFinanceSummary: e.target.checked }))
+                }
+                disabled={!canConfigure}
+              />
+              <span>Income &amp; Expense Summary</span>
+            </label>
+
+            <label className="section-checkbox-label">
+              <input
+                type="checkbox"
                 checked={setting.showSupplierChart}
                 onChange={(e) =>
                   setSetting((prev) => ({ ...prev, showSupplierChart: e.target.checked }))
@@ -888,17 +1249,19 @@ export const DashboardSetting: React.FC = () => {
               <span>Inventory Analysis Donut</span>
             </label>
 
-            <label className="section-checkbox-label">
-              <input
-                type="checkbox"
-                checked={setting.showSystemMonitor}
-                onChange={(e) =>
-                  setSetting((prev) => ({ ...prev, showSystemMonitor: e.target.checked }))
-                }
-                disabled={!canConfigure}
-              />
-              <span>System Performance Monitor</span>
-            </label>
+            {callerAllowsSystemMonitor && (
+              <label className="section-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={setting.showSystemMonitor}
+                  onChange={(e) =>
+                    setSetting((prev) => ({ ...prev, showSystemMonitor: e.target.checked }))
+                  }
+                  disabled={!canConfigure}
+                />
+                <span>System Performance Monitor</span>
+              </label>
+            )}
           </div>
         </div>
 
@@ -1151,6 +1514,27 @@ export const DashboardSetting: React.FC = () => {
             <div className="attached-section-badge-group">
               <button
                 type="button"
+                className={`attached-section-pill ${setting.showFinanceSummary !== false ? 'active' : 'inactive'}`}
+                onClick={() =>
+                  canConfigure &&
+                  setSetting((prev) => ({
+                    ...prev,
+                    showFinanceSummary: prev.showFinanceSummary === false,
+                  }))
+                }
+                disabled={!canConfigure}
+                title="Toggle Income & Expense Summary"
+              >
+                <i
+                  className={`bi ${
+                    setting.showFinanceSummary !== false ? 'bi-check2-circle' : 'bi-circle'
+                  }`}
+                />
+                Income &amp; Expense: {setting.showFinanceSummary !== false ? 'Enabled' : 'Disabled'}
+              </button>
+
+              <button
+                type="button"
                 className={`attached-section-pill ${setting.showSupplierChart ? 'active' : 'inactive'}`}
                 onClick={() => canConfigure && setSetting((prev) => ({ ...prev, showSupplierChart: !prev.showSupplierChart }))}
                 disabled={!canConfigure}
@@ -1182,18 +1566,33 @@ export const DashboardSetting: React.FC = () => {
                 Inventory Chart: {setting.showInventoryChart ? 'Enabled' : 'Disabled'}
               </button>
 
-              <button
-                type="button"
-                className={`attached-section-pill ${setting.showSystemMonitor ? 'active' : 'inactive'}`}
-                onClick={() => canConfigure && setSetting((prev) => ({ ...prev, showSystemMonitor: !prev.showSystemMonitor }))}
-                disabled={!canConfigure}
-                title="Toggle System Performance Monitor"
-              >
-                <i className={`bi ${setting.showSystemMonitor ? 'bi-check2-circle' : 'bi-circle'}`} />
-                System Monitor: {setting.showSystemMonitor ? 'Enabled' : 'Disabled'}
-              </button>
+              {callerAllowsSystemMonitor && (
+                <button
+                  type="button"
+                  className={`attached-section-pill ${setting.showSystemMonitor ? 'active' : 'inactive'}`}
+                  onClick={() => canConfigure && setSetting((prev) => ({ ...prev, showSystemMonitor: !prev.showSystemMonitor }))}
+                  disabled={!canConfigure}
+                  title="Toggle System Performance Monitor"
+                >
+                  <i className={`bi ${setting.showSystemMonitor ? 'bi-check2-circle' : 'bi-circle'}`} />
+                  System Monitor: {setting.showSystemMonitor ? 'Enabled' : 'Disabled'}
+                </button>
+              )}
             </div>
           </div>
+
+          {/* Income & Expense Summary Preview */}
+          {setting.showFinanceSummary !== false && (
+            <div className="mb-4">
+              <FinanceDashboardSummary
+                incomes={incomeEntries}
+                expenses={expenseEntries}
+                cashbook={cashbookEntries}
+                showIncome
+                showExpense
+              />
+            </div>
+          )}
 
           {/* Charts Layout - Like Dashboard */}
           {(setting.showSupplierChart || setting.showCustomerChart || setting.showInventoryChart) && (
@@ -1453,7 +1852,7 @@ export const DashboardSetting: React.FC = () => {
           )}
 
           {/* 4. System Performance Monitor (CPU, MEMORY, DISC) */}
-          {setting.showSystemMonitor && (
+          {callerAllowsSystemMonitor && setting.showSystemMonitor && (
             <div className="system-monitor-section mt-4">
               <div className="system-monitor-header">
                 <h2 className="system-monitor-title">
@@ -1474,12 +1873,14 @@ export const DashboardSetting: React.FC = () => {
           type="button"
           className="dashboard-setting-sticky-save-btn"
           onClick={handleSave}
-          disabled={saving || !canConfigure}
+          disabled={saving || !canConfigure || !selectedRole}
           title="Save Dashboard Settings"
         >
           <i className={`bi ${saving ? 'spinner-border spinner-border-sm' : 'bi-check2-circle'}`} />
           <span>{saving ? 'Saving...' : 'Save Dashboard'}</span>
         </button>
+          </>
+        )}
       </main>
     </div>
   );

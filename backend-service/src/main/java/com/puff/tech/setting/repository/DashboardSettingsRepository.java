@@ -19,6 +19,12 @@ public interface DashboardSettingsRepository extends ReactorCrudRepository<Dashb
     @Query("SELECT * FROM dashboard_settings WHERE member_id = :memberId AND role_name = :roleName LIMIT 1")
     Mono<DashboardSettingsEntity> findByMemberIdAndRoleNameCustom(Long memberId, String roleName);
 
+    @Query("SELECT * FROM dashboard_settings WHERE " +
+           "((:memberId IS NULL AND member_id IS NULL) OR member_id = :memberId) " +
+           "AND LOWER(role_name) = LOWER(:roleName) " +
+           "ORDER BY id DESC LIMIT 1")
+    Mono<DashboardSettingsEntity> findExactByMemberAndRole(Long memberId, String roleName);
+
     @Query("SELECT * FROM dashboard_settings WHERE member_id IS NULL AND role_name = :roleName LIMIT 1")
     Mono<DashboardSettingsEntity> findGlobalDefaultByRoleName(String roleName);
 

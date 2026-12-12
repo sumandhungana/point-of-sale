@@ -1,15 +1,15 @@
 /* AddKhataBook.css - Refactored Palette & Responsive Layout */
 
 .add-khatabook-page-wrapper {
-  display: flex;
+  display: block;
   min-height: 100vh;
-  background-color: #f8f9fa;
+  background-color: var(--app-bg-color, #f8f9fa);
+  width: 100%;
 }
 
 .add-khatabook-page-main {
-  flex: 1;
-  margin-left: 100px;
-  overflow-x: hidden;
+  margin-left: 0;
+  overflow-x: clip;
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
@@ -17,13 +17,13 @@
 }
 
 .add-khata-book-container {
-  width: calc(100% - 4rem);
-  max-width: 1400px;
-  margin: 100px auto 2rem auto;
-  padding: 2rem;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  padding: 80px 32px 60px 32px;
   box-sizing: border-box;
-  background: #f8f9fa;
-  min-height: calc(100vh - 100px);
+  background: var(--app-bg-color, #f8f9fa);
+  min-height: 100vh;
 }
 
 .add-khata-book-image-section {

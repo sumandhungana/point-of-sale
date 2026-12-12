@@ -1002,4 +1002,253 @@
   }
 }
 
+/* ==========================================================================
+   Dashboard Setting View Tabs & Role Access Matrix Overview
+   ========================================================================== */
+
+.ds-tabs-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  margin-bottom: 1rem;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  flex-wrap: wrap;
+}
+
+.ds-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ds-tab-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.ds-tab-btn.active {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+}
+
+.ds-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+
+.ds-tab-btn.active .ds-tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.ds-overview-empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.ds-access-matrix-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1rem 1.15rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.ds-access-matrix-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ds-access-matrix-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds-access-matrix-sub {
+  margin: 0.2rem 0 0 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.ds-access-table-wrap {
+  margin-top: 0.85rem;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.ds-access-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  min-width: 820px;
+}
+
+.ds-access-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 0.65rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+  white-space: nowrap;
+}
+
+.ds-access-table td {
+  padding: 0.62rem 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.ds-access-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ds-access-row-self {
+  background: #f8fafc;
+}
+
+.ds-access-row-configurable {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.ds-access-row-configurable:hover {
+  background: #f8fafc;
+}
+
+.ds-access-row-configurable.is-selected {
+  background: #eff6ff;
+}
+
+.ds-access-role-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ds-access-role-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.ds-access-order-pill {
+  display: inline-flex;
+  width: fit-content;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.ds-access-order-pill.order-1 {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.ds-access-order-pill.order-2 {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.ds-access-order-pill.order-3 {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.ds-access-order-pill.order-self {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ds-access-widget-summary {
+  font-weight: 600;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.ds-access-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ds-access-pill.on {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.ds-access-pill.off {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.ds-access-readonly-tag {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.ds-access-edit-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ds-access-edit-btn.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
 

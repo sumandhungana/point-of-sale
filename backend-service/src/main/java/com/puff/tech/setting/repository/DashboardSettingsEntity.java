@@ -46,6 +46,8 @@ public class DashboardSettingsEntity {
 
     private Boolean showSystemMonitor = true;
 
+    private Boolean showFinanceSummary = true;
+
     private String updatedBy;
 
     @DateCreated

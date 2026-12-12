@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loan, LoanTransaction, TransactionType } from '@/features/services/loanService';
+import { Loan, LoanTransaction, TransactionType, getInterestTypeLabel } from '@/features/services/loanService';
 import { printHtmlContent } from '@/features/inventoryManagement/utils/printInvoice';
 import { formatSystemNumber } from '@/features/services/appSettingService';
 import '@/styles/LoanManagement.css';
@@ -434,7 +434,7 @@ export const LoanDetailModal: React.FC<LoanDetailModalProps> = ({
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
                                     <div><strong>Purpose:</strong> {loan.purpose || 'General business financing'}</div>
                                     <div><strong>Disbursal Date:</strong> {new Date(loan.startDate).toLocaleDateString()}</div>
-                                    <div><strong>Calculation:</strong> {loan.interestType === 'REDUCING' ? 'Reducing Balance EMI' : 'Flat Rate'}</div>
+                                    <div><strong>Calculation:</strong> {getInterestTypeLabel(loan.interestType)}</div>
                                     <div><strong>Remarks:</strong> {loan.remarks || 'None'}</div>
                                 </div>
                             </div>

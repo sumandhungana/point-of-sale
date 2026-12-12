@@ -32,9 +32,11 @@ implements UCResponse {
             String subscriptionStatus,
             GetPermissionsUCResponse permissionResponse,
             String role,
+            Integer roleOrder,
             Long memberId,
             String organizationName,
-            boolean enabled
+            boolean enabled,
+            boolean ownKhataBookOnly
                    ) {}
 
 }

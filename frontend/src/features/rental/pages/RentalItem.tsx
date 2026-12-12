@@ -14,6 +14,49 @@ import { useAppSettings } from '@/context/AppSettingsContext';
 import { toast } from 'react-toastify';
 import '@/styles/RentalItem.css';
 
+const formatRentalDuration = (
+  startDate?: string | null,
+  endDate?: string | null,
+  rentalPeriod?: string | null
+): string => {
+  if (!startDate) return 'N/A';
+  if (!endDate) return 'Open-ended';
+
+  const start = new Date(`${String(startDate).slice(0, 10)}T00:00:00`);
+  const end = new Date(`${String(endDate).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) {
+    return 'N/A';
+  }
+
+  const totalDays = Math.max(
+    1,
+    Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1
+  );
+
+  if (totalDays >= 365) {
+    const years = Math.floor(totalDays / 365);
+    const remMonths = Math.floor((totalDays % 365) / 30);
+    const yrLabel = `${years} ${years === 1 ? 'year' : 'years'}`;
+    return remMonths > 0
+      ? `${yrLabel}, ${remMonths} ${remMonths === 1 ? 'month' : 'months'}`
+      : yrLabel;
+  }
+
+  if (totalDays >= 30 || (rentalPeriod || '').toLowerCase() === 'monthly') {
+    const months = Math.floor(totalDays / 30);
+    const remDays = totalDays % 30;
+    if (months >= 1) {
+      const moLabel = `${months} ${months === 1 ? 'month' : 'months'}`;
+      if (remDays <= 1 && months === 1 && totalDays <= 31) return moLabel;
+      return remDays > 0
+        ? `${moLabel}, ${remDays} ${remDays === 1 ? 'day' : 'days'}`
+        : moLabel;
+    }
+  }
+
+  return `${totalDays} ${totalDays === 1 ? 'day' : 'days'}`;
+};
+
 export const RentalItem: React.FC = () => {
   const navigate = useNavigate();
   const { formatCurrency, formatDate } = useAppSettings();
@@ -390,11 +433,24 @@ export const RentalItem: React.FC = () => {
                           <span className="rental-meta-truncate">{item.address}</span>
                         </div>
                       )}
-                      <div className="rental-management-item-meta">
-                        <i className="bi bi-calendar-event" />
+                      <div
+                        className="rental-management-item-meta"
+                        title={
+                          item?.startDate
+                            ? `${formatDate(item.startDate)} – ${
+                                item?.endDate ? formatDate(item.endDate) : 'Open-ended'
+                              }`
+                            : undefined
+                        }
+                      >
+                        <i className="bi bi-hourglass-split" />
                         <span>
-                          {item?.startDate ? formatDate(item.startDate) : 'N/A'} –{' '}
-                          {item?.endDate ? formatDate(item.endDate) : 'N/A'}
+                          Duration:{' '}
+                          {formatRentalDuration(
+                            item?.startDate,
+                            item?.endDate,
+                            item?.rentalPeriod
+                          )}
                         </span>
                       </div>
                     </div>

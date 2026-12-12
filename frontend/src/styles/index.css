@@ -22,6 +22,9 @@ body {
   max-width: 100vw;
   overflow-x: hidden;
   min-height: 100vh;
+  background-color: var(--app-bg-color, #f8f9fa);
+  color: var(--app-foreground-color, #212529);
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 #root, .App {
@@ -78,4 +81,64 @@ img, svg, video {
     min-height: 38px;
     touch-action: manipulation;
   }
+}
+
+/* ==========================================================================
+   Dynamic App Workspace Style (--app-bg-color & --app-foreground-color)
+   Ensures Workspace Background & Foreground preferences in App Setting apply
+   across list, form, dashboard, and setting pages in real time.
+   ========================================================================== */
+.app-workspace-shell,
+.app-workspace-shell [class*="-page-wrapper"],
+.app-workspace-shell [class*="-main-content"],
+.app-workspace-shell .lp-page-wrapper,
+.app-workspace-shell .lp-main-content,
+.app-workspace-shell .fp-page-wrapper,
+.app-workspace-shell .fp-main,
+.app-workspace-shell .dashboard-page-wrapper,
+.app-workspace-shell .dashboard-container,
+.app-workspace-shell .app-setting-page-wrapper,
+.app-workspace-shell .app-setting-container,
+.app-workspace-shell .add-rental-layout-root,
+.app-workspace-shell .add-rental-page-wrapper,
+.app-workspace-shell .add-staff-container,
+.app-workspace-shell .add-staff-content,
+.app-workspace-shell .add-category-container,
+.app-workspace-shell .add-khatabook-container,
+.app-workspace-shell .add-user-page-wrapper,
+.app-workspace-shell .add-user-container,
+.app-workspace-shell .add-item-container,
+.app-workspace-shell .bills-container,
+.app-workspace-shell .staff-management-container,
+.app-workspace-shell .rental-items-container,
+.app-workspace-shell .loan-container {
+  background: var(--app-bg-color, #f8f9fa);
+  background-color: var(--app-bg-color, #f8f9fa);
+  color: var(--app-foreground-color, #212529);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Direct workspace titles/headings adapt to Workspace Foreground Color */
+.app-workspace-shell .dashboard-org-title,
+.app-workspace-shell .fp-header-title,
+.app-workspace-shell .fp-header-subtitle,
+.app-workspace-shell .add-rental-title,
+.app-workspace-shell .add-customer-title,
+.app-workspace-shell .add-supplier-title,
+.app-workspace-shell .add-item-title,
+.app-workspace-shell .add-staff-title,
+.app-workspace-shell .bills-title {
+  color: var(--app-foreground-color, inherit);
+}
+
+/* White card surfaces adapt to Workspace Foreground Color when background is light,
+   while staying high-contrast dark (#1e293b) if a dark workspace background is chosen */
+.app-workspace-shell .app-setting-section-title,
+.app-workspace-shell .app-setting-label,
+.app-workspace-shell .fp-section-title,
+.app-workspace-shell .fp-label,
+.app-workspace-shell .lp-card-name,
+.app-workspace-shell .customers-customer-name,
+.app-workspace-shell .suppliers-supplier-name {
+  color: var(--app-surface-fg, #1e293b);
 }

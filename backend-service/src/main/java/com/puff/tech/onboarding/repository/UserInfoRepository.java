@@ -10,6 +10,7 @@ import reactor.core.publisher.Mono;
 public interface UserInfoRepository extends ReactiveStreamsCrudRepository<UserInfoEntity, Long> {
     Mono<UserInfoEntity> findByUserName(String userName);
     Mono<UserInfoEntity> findByUserId(String userId);
+    Mono<UserInfoEntity> findByEmail(String email);
     @Query("UPDATE user_info SET permission = :permission WHERE role = :role")
     Mono<Long> updatePermissionByRole(String role, String permission);
 

@@ -57,7 +57,7 @@ public class ResetDashboardSettingsUseCase implements MonoUC<ResetDashboardSetti
                 ? request.roleName().trim()
                 : "ADMIN";
 
-        return configurableRolesUseCase.resolveCallerRoleOrder(primaryCallerRole)
+        return configurableRolesUseCase.resolveCallerRoleOrder(context, primaryCallerRole)
                 .flatMap(callerRoleOrder -> userRoleRepository.findByName(targetRoleName)
                         .map(r -> r.getRoleOrder() != null ? r.getRoleOrder() : deriveDefaultOrder(targetRoleName))
                         .defaultIfEmpty(deriveDefaultOrder(targetRoleName))
@@ -91,6 +91,7 @@ public class ResetDashboardSettingsUseCase implements MonoUC<ResetDashboardSetti
                                         entity.setShowCustomerChart(true);
                                         entity.setShowInventoryChart(isAdminTier);
                                         entity.setShowSystemMonitor(isAdminTier);
+                                        entity.setShowFinanceSummary(true);
                                         entity.setUpdatedBy(username);
                                         entity.setUpdatedAt(Instant.now());
 

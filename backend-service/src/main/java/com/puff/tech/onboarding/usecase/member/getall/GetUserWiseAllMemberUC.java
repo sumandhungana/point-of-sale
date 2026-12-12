@@ -3,6 +3,8 @@ package com.puff.tech.onboarding.usecase.member.getall;
 import com.puff.tech.core.usecases.FluxUC;
 import com.puff.tech.onboarding.repository.MemberEntity;
 import com.puff.tech.onboarding.repository.MemberRepository;
+import com.puff.tech.onboarding.repository.UserInfoEntity;
+import com.puff.tech.onboarding.repository.UserInfoRepository;
 import com.puff.tech.onboarding.repository.UserMemberRepository;
 import com.puff.tech.onboarding.service.OwnKhataBookAccessService;
 import com.puff.tech.recyclebin.enums.RecycleBinEntityType;
@@ -12,6 +14,7 @@ import com.puff.tech.security.UseCaseContext;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,16 +29,19 @@ public class GetUserWiseAllMemberUC implements FluxUC<GetUserWiseAllMemberUCRequ
 
     private final MemberRepository memberRepository;
     private final UserMemberRepository userMemberRepository;
+    private final UserInfoRepository userInfoRepository;
     private final OwnKhataBookAccessService ownKhataBookAccessService;
     private final RecycleBinRepository recycleBinRepository;
 
     @Inject
     public GetUserWiseAllMemberUC(MemberRepository memberRepository,
                                   UserMemberRepository userMemberRepository,
+                                  UserInfoRepository userInfoRepository,
                                   OwnKhataBookAccessService ownKhataBookAccessService,
                                   RecycleBinRepository recycleBinRepository) {
         this.memberRepository = memberRepository;
         this.userMemberRepository = userMemberRepository;
+        this.userInfoRepository = userInfoRepository;
         this.ownKhataBookAccessService = ownKhataBookAccessService;
         this.recycleBinRepository = recycleBinRepository;
     }
@@ -44,6 +50,10 @@ public class GetUserWiseAllMemberUC implements FluxUC<GetUserWiseAllMemberUCRequ
     public Flux<GetUserWiseAllMemberUCResponse> execute(GetUserWiseAllMemberUCRequest request, UseCaseContext context) {
         Long userId = Long.parseLong(context.securityContext().userId());
         Long currentMemberId = context.securityContext().memberId();
+
+        Mono<Boolean> ownKhataBookOnlyMono = Mono.from(userInfoRepository.findById(userId))
+                .map(u -> Boolean.TRUE.equals(u.getOwnKhataBookOnly()))
+                .defaultIfEmpty(false);
 
         Flux<MemberEntity> linkedMembersFlux = userMemberRepository.findByUserId(userId)
                 .filter(um -> Objects.nonNull(um.getMember()))
@@ -57,17 +67,32 @@ public class GetUserWiseAllMemberUC implements FluxUC<GetUserWiseAllMemberUCRequ
                     return Flux.from(memberRepository.findByIdIn(memberIds));
                 });
 
-        Flux<MemberEntity> childMembersFlux = currentMemberId != null
-                ? memberRepository.findByRefMemberIdOrderByCreatedAtDesc(currentMemberId)
-                : Flux.empty();
+        return Mono.zip(
+                        ownKhataBookOnlyMono,
+                        recycleBinRepository.findByEntityTypeAndRestoredFalse(RecycleBinEntityType.KHATABOOK)
+                                .map(RecycleBinEntity::getEntityId)
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toSet())
+                )
+                .flatMapMany(tuple -> {
+                    boolean ownKhataBookOnly = Boolean.TRUE.equals(tuple.getT1());
+                    Set<Long> deletedMemberIds = tuple.getT2();
 
-        return recycleBinRepository.findByEntityTypeAndRestoredFalse(RecycleBinEntityType.KHATABOOK)
-                .map(RecycleBinEntity::getEntityId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet())
-                .flatMapMany(deletedMemberIds -> Flux.concat(linkedMembersFlux, childMembersFlux)
-                        .collectList()
-                        .flatMapIterable(members -> filterAndDeduplicate(members, deletedMemberIds)))
+                    Flux<MemberEntity> childMembersFlux = (!ownKhataBookOnly && currentMemberId != null)
+                            ? memberRepository.findByRefMemberIdOrderByCreatedAtDesc(currentMemberId)
+                            : Flux.empty();
+
+                    return Flux.concat(linkedMembersFlux, childMembersFlux)
+                            .collectList()
+                            .flatMapIterable(members -> {
+                                List<MemberEntity> scoped = ownKhataBookOnly
+                                        ? members.stream()
+                                                .filter(m -> m != null && Objects.equals(m.getId(), currentMemberId))
+                                                .toList()
+                                        : members;
+                                return filterAndDeduplicate(scoped, deletedMemberIds);
+                            });
+                })
                 .map(member -> toResponse(member, currentMemberId))
                 .onErrorResume(err -> Flux.error(new Throwable("Failed to fetch members: " + err.getLocalizedMessage())));
     }

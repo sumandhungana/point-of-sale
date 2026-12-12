@@ -8,6 +8,7 @@ import com.puff.tech.security.UseCaseContext;
 import com.puff.tech.setting.usecase.request.RoleOrderDto;
 import com.puff.tech.usermanagement.repository.UserRoleEntity;
 import com.puff.tech.usermanagement.repository.UserRoleRepository;
+import com.puff.tech.usermanagement.service.RoleAccessService;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.serde.annotation.Serdeable;
 import jakarta.annotation.Nonnull;
@@ -27,11 +28,14 @@ public class GetConfigurableRolesUseCase implements FluxUC<GetConfigurableRolesU
 
     private final UserRoleRepository userRoleRepository;
     private final UserMemberRepository userMemberRepository;
+    private final RoleAccessService roleAccessService;
 
     public GetConfigurableRolesUseCase(UserRoleRepository userRoleRepository,
-                                       UserMemberRepository userMemberRepository) {
+                                       UserMemberRepository userMemberRepository,
+                                       RoleAccessService roleAccessService) {
         this.userRoleRepository = userRoleRepository;
         this.userMemberRepository = userMemberRepository;
+        this.roleAccessService = roleAccessService;
     }
 
     @Override
@@ -41,38 +45,37 @@ public class GetConfigurableRolesUseCase implements FluxUC<GetConfigurableRolesU
         if (userId.isBlank() || memberId == null) {
             return Flux.empty();
         }
-        return userMemberRepository.findByUserIdAndMemberId(Long.valueOf(userId), memberId)
-                .switchIfEmpty(Mono.empty())
-                .flatMapMany(userMember -> {
-                    if (userMember.getUser() == null || userMember.getUser().getRole() == null) {
+        return roleAccessService.resolveActorRole(context)
+                .switchIfEmpty(userMemberRepository.findByUserIdAndMemberId(Long.valueOf(userId), memberId)
+                        .flatMap(userMember -> {
+                            if (userMember.getUser() == null || userMember.getUser().getRole() == null) {
+                                return Mono.empty();
+                            }
+                            try {
+                                return userRoleRepository.findById(Integer.valueOf(userMember.getUser().getRole()));
+                            } catch (NumberFormatException e) {
+                                return Mono.empty();
+                            }
+                        }))
+                .flatMapMany(role -> {
+                    List<Integer> targetOrders = getTargetOrders(role);
+                    if (targetOrders.isEmpty()) {
                         return Flux.empty();
                     }
 
-                    int roleId;
-                    try {
-                        roleId = Integer.parseInt(userMember.getUser().getRole());
-                    } catch (NumberFormatException e) {
-                        return Flux.empty();
-                    }
-
-                    return userRoleRepository.findById(roleId)
-                            .switchIfEmpty(Mono.empty())
-                            .flatMapMany(role -> {
-                                List<Integer> targetOrders = getTargetOrders(role);
-
-                                if (targetOrders.isEmpty()) {
-                                    return Flux.empty();
-                                }
-
-                                return userRoleRepository.findAll()
-                                        .filter(r -> r.getRoleOrder() != null && targetOrders.contains(r.getRoleOrder()))
-                                        .map(r -> RoleOrderDto.builder()
-                                                .id(r.getId())
-                                                .name(r.getName())
-                                                .description(r.getDescription())
-                                                .roleOrder(r.getRoleOrder())
-                                                .build());
-                            });
+                    return userRoleRepository.findByMemberId(memberId)
+                            .filter(r -> r.getRoleOrder() != null && targetOrders.contains(r.getRoleOrder()))
+                            .map(r -> RoleOrderDto.builder()
+                                    .id(r.getId())
+                                    .name(r.getName())
+                                    .description(r.getDescription())
+                                    .roleOrder(r.getRoleOrder())
+                                    .roleCategory(r.getRoleOrder() == 1
+                                            ? "Order 1: Super Admin"
+                                            : r.getRoleOrder() == 2
+                                                    ? "Order 2: Admin"
+                                                    : "Order 3: Less than Admin")
+                                    .build());
                 })
                 .sort(Comparator.comparingInt((RoleOrderDto r) -> r.roleOrder() != null ? r.roleOrder() : 99)
                         .thenComparing(RoleOrderDto::name));
@@ -93,6 +96,15 @@ public class GetConfigurableRolesUseCase implements FluxUC<GetConfigurableRolesU
             }
         }
         return targetOrders;
+    }
+
+    public Mono<Integer> resolveCallerRoleOrder(UseCaseContext context, String fallbackRoleName) {
+        if (context != null && context.isAuthenticated()) {
+            return roleAccessService.resolveActorRole(context)
+                    .map(role -> role.getRoleOrder() != null ? role.getRoleOrder() : 3)
+                    .onErrorResume(err -> resolveCallerRoleOrder(fallbackRoleName));
+        }
+        return resolveCallerRoleOrder(fallbackRoleName);
     }
 
     public Mono<Integer> resolveCallerRoleOrder(String roleName) {

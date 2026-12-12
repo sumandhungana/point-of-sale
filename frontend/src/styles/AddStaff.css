@@ -16,14 +16,14 @@
   display: block;
   width: 100%;
   box-sizing: border-box;
-  background: #f4f6f9;
+  background: var(--app-bg-color, #f4f6f9);
 }
 
 .add-staff-container {
   width: 100%;
   box-sizing: border-box;
   min-height: 100vh;
-  background: linear-gradient(135deg, #f4f6f9 0%, #e9ecef 100%);
+  background: var(--app-bg-color, linear-gradient(135deg, #f4f6f9 0%, #e9ecef 100%));
   padding-bottom: 100px;
 }
 

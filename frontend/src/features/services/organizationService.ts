@@ -164,6 +164,81 @@ export async function approveOrganization(data: ApproveOrganizationRequest): Pro
     throw new Error(res?.response?.message || 'Failed to approve organization');
 }
 
+export interface UpdateOrganizationRequest {
+    organizationName: string;
+    panVatNumber?: string;
+    organizationType?: string;
+    branch?: string;
+    organizationAddress?: string;
+    organizationEmail?: string;
+    organizationContactNumber?: string;
+    notes?: string;
+    userId?: number;
+    roleId?: string;
+    isActive?: boolean;
+}
+
+export interface UpdateOrganizationResponse {
+    id: number;
+    organizationName: string;
+    panVatNumber: string;
+    organizationType: string;
+    branch: string;
+    organizationAddress: string;
+    organizationEmail: string;
+    organizationContactNumber: string;
+    notes: string;
+    roleId?: string;
+    roleName?: string;
+    isActive?: boolean;
+    message: string;
+}
+
+export async function updateOrganization(
+    id: number,
+    data: UpdateOrganizationRequest
+): Promise<UpdateOrganizationResponse> {
+    const res = await apiService.put<RestResponse<UpdateOrganizationResponse>>(
+        `api/v1/member/${id}`,
+        data,
+        {
+            headers: {
+                ...getAuthHeaders(),
+            },
+        }
+    );
+
+    if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+        throw new Error(res?.response?.message || res.error || 'Failed to update organization');
+    }
+
+    invalidateOrganizationCache();
+    return res.response.data;
+}
+
+export interface DeleteOrganizationResponse {
+    id: number;
+    message: string;
+}
+
+export async function deleteOrganization(id: number): Promise<DeleteOrganizationResponse> {
+    const res = await apiService.delete<RestResponse<DeleteOrganizationResponse>>(
+        `api/v1/member/${id}`,
+        {
+            headers: {
+                ...getAuthHeaders(),
+            },
+        }
+    );
+
+    if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+        throw new Error(res?.response?.message || res.error || 'Failed to delete organization');
+    }
+
+    invalidateOrganizationCache();
+    return res.response.data;
+}
+
 function getAuthHeaders(): Record<string, string> {
     const token = localStorage.getItem('authToken');
     return token ? { Authorization: `Bearer ${token}` } : {};

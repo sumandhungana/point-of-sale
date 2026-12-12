@@ -6,8 +6,27 @@ import {
     formatSystemDate,
     getSystemCurrencySymbol
 } from '@/features/services/appSettingService';
+import {
+    BillPrintSettings,
+    getCachedBillPrintSettings,
+} from '@/features/services/billPrintSettingService';
 
-export const printHtmlContent = (htmlContent: string, title: string = 'Invoice') => {
+export const printHtmlContent = (
+    htmlContent: string,
+    title: string = 'Invoice',
+    overrideSettings?: BillPrintSettings
+) => {
+    const bp = overrideSettings || getCachedBillPrintSettings();
+    const paperSize = (bp.paperSize || 'a4').toLowerCase();
+    const isThermalSize = paperSize === '80mm' || paperSize === '58mm';
+    const orientation = isThermalSize ? 'portrait' : (bp.orientation || 'portrait');
+    const pageCssSize = isThermalSize ? `${paperSize} auto` : `${paperSize.toUpperCase()} ${orientation}`;
+    const pageMargin = isThermalSize ? '4mm' : '12mm 15mm';
+    const baseBodyFont =
+        bp.invoiceTextSize === 'small' ? '11.5px' : bp.invoiceTextSize === 'large' ? '14.5px' : '13px';
+    const companyHeadingSize =
+        bp.companyTextSize === 'small' ? '18px' : bp.companyTextSize === 'large' ? '26px' : '22px';
+
     const iframe = document.createElement('iframe');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
@@ -30,8 +49,8 @@ export const printHtmlContent = (htmlContent: string, title: string = 'Invoice')
             <title>${title}</title>
             <style>
                 @page {
-                    size: A4 portrait;
-                    margin: 12mm 15mm;
+                    size: ${pageCssSize};
+                    margin: ${pageMargin};
                 }
                 * {
                     box-sizing: border-box;
@@ -43,19 +62,22 @@ export const printHtmlContent = (htmlContent: string, title: string = 'Invoice')
                     padding: 0;
                     background: #ffffff !important;
                     color: #1e293b;
-                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                    font-size: 13px;
+                    font-family: ${isThermalSize ? 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'};
+                    font-size: ${baseBodyFont};
                 }
                 .invoice-paper-header {
                     display: flex;
+                    flex-direction: ${isThermalSize ? 'column' : 'row'};
                     justify-content: space-between;
-                    align-items: flex-start;
-                    border-bottom: 2px solid #0f172a;
-                    padding-bottom: 16px;
-                    margin-bottom: 20px;
+                    align-items: ${isThermalSize ? 'center' : 'flex-start'};
+                    text-align: ${isThermalSize ? 'center' : 'left'};
+                    border-bottom: ${isThermalSize ? '1px dashed #64748b' : '2px solid #0f172a'};
+                    padding-bottom: ${isThermalSize ? '10px' : '16px'};
+                    margin-bottom: ${isThermalSize ? '12px' : '20px'};
+                    gap: 8px;
                 }
                 .invoice-brand h1 {
-                    font-size: 22px;
+                    font-size: ${companyHeadingSize};
                     font-weight: 800;
                     color: #0b192c;
                     margin: 0;
@@ -66,7 +88,7 @@ export const printHtmlContent = (htmlContent: string, title: string = 'Invoice')
                     margin: 3px 0 0 0;
                 }
                 .invoice-type-banner {
-                    text-align: right;
+                    text-align: ${isThermalSize ? 'center' : 'right'};
                 }
                 .invoice-type-banner h2 {
                     font-size: 20px;
@@ -274,13 +296,29 @@ export const printHtmlContent = (htmlContent: string, title: string = 'Invoice')
     }, 250);
 };
 
-export const printInvoiceDirectly = (data: InvoiceModalData) => {
-    const companyName =
+export const printInvoiceDirectly = (data: InvoiceModalData, overrideSettings?: BillPrintSettings) => {
+    const bp = overrideSettings || getCachedBillPrintSettings();
+    const fallbackCompany =
         localStorage.getItem('organizationName') ||
         localStorage.getItem('companyName') ||
         'Point of Sale Store';
+    const companyName = bp.companyName || fallbackCompany;
 
     const isPurchase = data.type === 'PURCHASE';
+    const isThermal =
+        bp.printerType === 'THERMAL' ||
+        bp.activeTemplate === 'THERMAL' ||
+        bp.paperSize === '80mm' ||
+        bp.paperSize === '58mm';
+
+    const billHeading = isPurchase
+        ? 'PURCHASE INVOICE'
+        : bp.activeTemplate === 'THERMAL'
+        ? (bp.thermalBill || 'THERMAL RECEIPT').toUpperCase()
+        : bp.activeTemplate === 'BASIC'
+        ? (bp.basicBill || 'STANDARD BILL').toUpperCase()
+        : (bp.premiumBill || 'TAX INVOICE').toUpperCase();
+
     const formattedDate = data.date
         ? new Date(data.date).toLocaleDateString('en-US', {
               year: 'numeric',
@@ -288,6 +326,8 @@ export const printInvoiceDirectly = (data: InvoiceModalData) => {
               day: 'numeric',
           })
         : new Date().toLocaleDateString();
+
+    const showTax = bp.showTaxBreakdown !== false;
 
     const rowsHtml = data.items
         .map((item, idx) => {
@@ -303,41 +343,62 @@ export const printInvoiceDirectly = (data: InvoiceModalData) => {
                     </td>
                     <td class="text-center">${item.quantity}</td>
                     <td class="text-end">${formatSystemNumber(item.unitPrice || 0, 2)}</td>
-                    <td class="text-center">${hasTax ? totalTax + '%' : '-'}</td>
+                    ${showTax ? `<td class="text-center">${hasTax ? totalTax + '%' : '-'}</td>` : ''}
                     <td class="text-end fw-bold">${formatSystemNumber(item.totalAmount || 0, 2)}</td>
                 </tr>
             `;
         })
         .join('');
 
+    const headerContactParts: string[] = [];
+    if (bp.showAddress && bp.address) headerContactParts.push(bp.address);
+    if (bp.showPhone && bp.phone) headerContactParts.push(`Ph: ${bp.phone}`);
+    if (bp.showEmail && bp.email) headerContactParts.push(bp.email);
+    if (bp.showPanVat && bp.panVat) headerContactParts.push(`PAN/VAT: ${bp.panVat}`);
+
+    const customHeaderNotes = isThermal
+        ? [bp.thermalPrinterField1, bp.thermalPrinterField3].filter(Boolean)
+        : [bp.regularPrinterField1, bp.regularPrinterField2].filter(Boolean);
+
+    const termsLines = (bp.termsAndConditions || '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => `<div>${line}</div>`)
+        .join('');
+
     const html = `
         <div class="invoice-paper-header">
             <div class="invoice-brand">
-                <h1>${companyName}</h1>
-                <p>Point of Sale & Inventory Billing System</p>
+                ${bp.showCompanyLogo && bp.companyLogo ? `<img src="${bp.companyLogo}" alt="${companyName}" style="max-height:48px;margin-bottom:6px;object-fit:contain;" />` : ''}
+                ${bp.showCompanyName !== false ? `<h1>${companyName}</h1>` : ''}
+                ${headerContactParts.length > 0 ? `<p>${headerContactParts.join(' &nbsp;|&nbsp; ')}</p>` : '<p>Point of Sale &amp; Inventory Billing System</p>'}
+                ${customHeaderNotes.map((n) => `<p>${n}</p>`).join('')}
             </div>
             <div class="invoice-type-banner">
-                <h2>${isPurchase ? 'PURCHASE INVOICE' : 'TAX INVOICE'}</h2>
+                <h2>${billHeading}</h2>
                 <div class="num">#${data.invoiceNumber || 'N/A'}</div>
             </div>
         </div>
 
-        <div class="invoice-meta-grid">
+        <div class="invoice-meta-grid" ${isThermal ? 'style="grid-template-columns:1fr;padding:8px 10px;"' : ''}>
+            ${bp.showCustomerDetails !== false ? `
             <div class="invoice-party-col">
                 <h4>${isPurchase ? 'Vendor / Supplier Information' : 'Customer Information'}</h4>
                 <div class="invoice-party-name">${data.partyName || (isPurchase ? 'Standard Vendor' : 'Walk-in Customer')}</div>
                 <div class="invoice-party-detail">Type: ${data.partyType || (isPurchase ? 'Vendor' : 'Direct Buyer')}</div>
                 ${data.remarks ? `<div class="invoice-party-detail">Notes: ${data.remarks}</div>` : ''}
-            </div>
+            </div>` : '<div></div>'}
             <div class="invoice-dates-col">
                 <div class="invoice-info-row">
                     <span class="invoice-info-label">Invoice Date:</span>
                     <span class="invoice-info-val">${formattedDate}</span>
                 </div>
+                ${bp.showPaymentMode !== false ? `
                 <div class="invoice-info-row">
                     <span class="invoice-info-label">Payment Mode:</span>
                     <span class="invoice-info-val" style="text-transform: uppercase;">${data.paymentMode || 'CASH'}</span>
-                </div>
+                </div>` : ''}
                 <div class="invoice-info-row">
                     <span class="invoice-info-label">Payment Status:</span>
                     <span class="badge-paid">PAID / SETTLED</span>
@@ -357,7 +418,7 @@ export const printInvoiceDirectly = (data: InvoiceModalData) => {
                     <th>Description</th>
                     <th style="width: 60px;" class="text-center">Qty</th>
                     <th style="width: 100px;" class="text-end">Rate (Rs.)</th>
-                    <th style="width: 70px;" class="text-center">Tax %</th>
+                    ${showTax ? '<th style="width: 70px;" class="text-center">Tax %</th>' : ''}
                     <th style="width: 110px;" class="text-end">Amount (Rs.)</th>
                 </tr>
             </thead>
@@ -366,21 +427,20 @@ export const printInvoiceDirectly = (data: InvoiceModalData) => {
             </tbody>
         </table>
 
-        <div class="invoice-bottom-grid">
+        <div class="invoice-bottom-grid" ${isThermal ? 'style="grid-template-columns:1fr;"' : ''}>
+            ${bp.showTermsAndConditions !== false && termsLines ? `
             <div class="notes-box">
-                <h5>Terms & Conditions</h5>
-                <div>1. Computer-generated invoice, valid without signature.</div>
-                <div>2. Goods received/sold as per standards.</div>
-                <div>3. Thank you for your business!</div>
-            </div>
+                <h5>Terms &amp; Conditions</h5>
+                ${termsLines}
+            </div>` : '<div></div>'}
             <div class="totals-box">
                 <div class="total-line">
                     <span>Subtotal:</span>
                     <span>${formatSystemCurrency(data.subtotal || data.grandTotal)}</span>
                 </div>
-                ${(data.taxTotal || 0) > 0 ? `
+                ${showTax && (data.taxTotal || 0) > 0 ? `
                 <div class="total-line">
-                    <span>Applicable Tax & VAT:</span>
+                    <span>Applicable Tax &amp; VAT:</span>
                     <span>${formatSystemCurrency(data.taxTotal || 0)}</span>
                 </div>` : ''}
                 <div class="total-line grand">
@@ -390,23 +450,24 @@ export const printInvoiceDirectly = (data: InvoiceModalData) => {
             </div>
         </div>
 
+        ${bp.showAuthorizedSignature !== false ? `
         <div class="signatures">
             <div class="sig-box">
                 <div class="sig-line"></div>
-                <div class="sig-title">${isPurchase ? 'Vendor Signature' : 'Customer Signature'}</div>
+                <div class="sig-title">${bp.changeSignature || (isPurchase ? 'Vendor Signature' : 'Customer Signature')}</div>
             </div>
             <div class="sig-box">
                 <div class="sig-line"></div>
-                <div class="sig-title">Authorized Signatory</div>
+                <div class="sig-title">${bp.authorizedSignatureText || 'Authorized Signatory'}</div>
             </div>
-        </div>
+        </div>` : ''}
 
         <div class="disclaimer">
-            System Generated Document | POS & Accounting Core | Date: ${formatSystemDate(new Date())}
+            ${(isThermal ? bp.thermalPrinterField2 : bp.regularPrinterField3) || bp.footerDisclaimer || 'System Generated Document'} | Date: ${formatSystemDate(new Date())}
         </div>
     `;
 
-    printHtmlContent(html, `${isPurchase ? 'Purchase_Invoice' : 'Sales_Invoice'}_${data.invoiceNumber || 'bill'}`);
+    printHtmlContent(html, `${isPurchase ? 'Purchase_Invoice' : 'Sales_Invoice'}_${data.invoiceNumber || 'bill'}`, bp);
 };
 
 export const printReportDirectly = (data: ReportModalData) => {
