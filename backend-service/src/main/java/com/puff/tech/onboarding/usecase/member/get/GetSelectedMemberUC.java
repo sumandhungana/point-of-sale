@@ -31,6 +31,9 @@ public class GetSelectedMemberUC implements MonoUC<GetSelectedMemberUCRequest, G
     private GetSelectedMemberUCResponse toResponse(UserMemberEntity userMember) {
         return GetSelectedMemberUCResponse.builder()
                 .id(Math.toIntExact(userMember.getMember().getId()))
+                .refMemberId(userMember.getMember().getRefMemberId())
+                .organizationContactNumber(userMember.getMember().getOrganizationContactNumber())
+                .notes(userMember.getMember().getNotes())
                 .organizationEmail(userMember.getMember().getOrganizationEmail())
                 .branch(userMember.getMember().getBranch())
                 .organizationName(userMember.getMember().getOrganizationName())

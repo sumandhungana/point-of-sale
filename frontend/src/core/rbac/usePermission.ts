@@ -114,7 +114,7 @@ export const getUserRoleOrder = (user?: any): number => {
     const roleStr = String(user?.role || '').trim();
     if (roleStr === '1') return 1;
     const upper = roleStr.toUpperCase();
-    if (upper === 'SUPERADMIN' || upper === 'SUPER ADMIN' || upper === 'SUPER_ADMIN' || upper.includes('SUPER')) {
+    if (upper === 'SUPERADMIN' || upper === 'SUPER ADMIN' || upper === 'SUPER_ADMIN') {
         return 1;
     }
     if (upper === 'ADMIN' || roleStr === '2') {
@@ -176,7 +176,8 @@ export const usePermission = () => {
     const isSuperAdminRole = userRoleOrder === 1;
 
     const roleUpper = String(user?.role || '').toUpperCase();
-    const isSuperAdmin = roleUpper === 'SUPERADMIN' || roleUpper === 'ADMIN';
+    // Role order 1 (Super Admin) holds every permission — the backend grants it all Permission values too.
+    const isSuperAdmin = isSuperAdminRole || roleUpper === 'SUPERADMIN' || roleUpper === 'ADMIN';
 
     /**
      * Check if user has access to a specific top-level module (e.g., 'organization')

@@ -1,15 +1,17 @@
 package com.puff.tech.usermanagement.usecase.role;
 
 import com.puff.tech.core.usecases.MonoUC;
-import com.puff.tech.onboarding.repository.UserInfoEntity;
 import com.puff.tech.onboarding.repository.UserInfoRepository;
 import com.puff.tech.security.UseCaseContext;
 import com.puff.tech.usermanagement.repository.UserPermissionEntity;
 import com.puff.tech.usermanagement.repository.UserPermissionRepository;
 import com.puff.tech.usermanagement.repository.UserRoleEntity;
 import com.puff.tech.usermanagement.repository.UserRoleRepository;
+import com.puff.tech.usermanagement.service.RoleAccessService;
+import com.puff.tech.usermanagement.usecase.role.payload.AddUserRoleUCRequest;
 import com.puff.tech.usermanagement.usecase.role.payload.AddUserRoleUCResponse;
 import com.puff.tech.usermanagement.usecase.role.payload.UpdateRolePermissionUCRequest;
+import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import reactor.core.publisher.Mono;
 
@@ -22,57 +24,46 @@ public class UpdateRolePermissionUC implements MonoUC<UpdateRolePermissionUCRequ
     private final UserRoleRepository roleRepository;
     private final UserPermissionRepository permissionRepository;
     private final UserInfoRepository userInfoRepository;
+    private final RoleAccessService roleAccessService;
 
     public UpdateRolePermissionUC(UserRoleRepository roleRepository,
                                   UserPermissionRepository permissionRepository,
-                                  UserInfoRepository userInfoRepository) {
+                                  UserInfoRepository userInfoRepository,
+                                  RoleAccessService roleAccessService) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.userInfoRepository = userInfoRepository;
+        this.roleAccessService = roleAccessService;
     }
 
     @Override
+    @Transactional
     public Mono<AddUserRoleUCResponse> execute(UpdateRolePermissionUCRequest request, UseCaseContext context) {
         if (request.id() == null) {
             return Mono.error(new IllegalArgumentException("Role ID is required for update"));
         }
+        if (request.name() != null && request.name().isBlank()) {
+            return Mono.error(new IllegalArgumentException("Role name cannot be empty"));
+        }
 
-        // 1. Fetch existing role or throw exception
-        return roleRepository.findById(request.id().intValue())
-                .switchIfEmpty(Mono.error(new IllegalArgumentException("Role not found with ID: " + request.id())))
-                .flatMap(existingRole -> {
+        Long memberId = context.securityContext().memberId();
 
-                    // 2. Update role basic fields
-                    if (request.name() != null) {
-                        existingRole.setName(request.name());
-                    }
-                    if (request.description() != null) {
-                        existingRole.setDescription(request.description());
-                    }
-
-                    // 3. Clear existing child permissions if new list is provided
-                    if (request.permissions() != null) {
-                        if (existingRole.getPermissions() != null) {
-                            existingRole.getPermissions().clear();
-                        } else {
-                            existingRole.setPermissions(new ArrayList<>());
-                        }
-
-                        // Map new permissions and bind parent reference
-                        List<UserPermissionEntity> newPermissions = request.permissions().stream()
-                                .map(pReq -> UserPermissionEntity.builder()
-                                        .role(existingRole)
-                                        .module(pReq.module())
-                                        .permissions(pReq.permissions())
-                                        .build())
-                                .toList();
-
-                        existingRole.getPermissions().addAll(newPermissions);
-                    }
-
-                    // 4. Save and update role entity
-                    return roleRepository.update(existingRole);
-                })
+        // 1. Fetch the role the caller may manage (same organization, lower level, not their own)
+        return roleAccessService.resolveActorRole(context)
+                .flatMap(actor -> roleAccessService.loadManageableRole(request.id().intValue(), actor, memberId)
+                        .flatMap(existingRole -> {
+                            // Only real permissions the caller holds can be granted
+                            List<AddUserRoleUCRequest.PermissionRequest> permissions = request.permissions() == null
+                                    ? null
+                                    : roleAccessService.normalizeGrantable(
+                                            request.permissions(), actor, context.securityContext().permissions());
+                            Mono<Void> nameCheck = request.name() == null
+                                    ? Mono.empty()
+                                    : roleAccessService.ensureNameAvailable(request.name(), memberId, existingRole.getId());
+                            return nameCheck.then(Mono.fromCallable(() -> applyChanges(existingRole, request, permissions)));
+                        }))
+                // 4. Save and update role entity
+                .flatMap(roleRepository::update)
                 .flatMap(updatedRole -> {
                     if (request.permissions() == null) {
                         return Mono.just(updatedRole);
@@ -95,6 +86,39 @@ public class UpdateRolePermissionUC implements MonoUC<UpdateRolePermissionUCRequ
                             });
                 })
                 .map(this::mapToResponse);
+    }
+
+    private UserRoleEntity applyChanges(UserRoleEntity existingRole,
+                                        UpdateRolePermissionUCRequest request,
+                                        List<AddUserRoleUCRequest.PermissionRequest> permissions) {
+        // 2. Update role basic fields
+        if (request.name() != null) {
+            existingRole.setName(request.name().trim());
+        }
+        if (request.description() != null) {
+            existingRole.setDescription(request.description().trim());
+        }
+
+        // 3. Clear existing child permissions if new list is provided
+        if (permissions != null) {
+            if (existingRole.getPermissions() != null) {
+                existingRole.getPermissions().clear();
+            } else {
+                existingRole.setPermissions(new ArrayList<>());
+            }
+
+            // Map new permissions and bind parent reference
+            List<UserPermissionEntity> newPermissions = permissions.stream()
+                    .map(pReq -> UserPermissionEntity.builder()
+                            .role(existingRole)
+                            .module(pReq.module())
+                            .permissions(pReq.permissions())
+                            .build())
+                    .toList();
+
+            existingRole.getPermissions().addAll(newPermissions);
+        }
+        return existingRole;
     }
 
     private Mono<Void> updateUsersPermissionByRole(String roleId, String newPermissionsJson) {

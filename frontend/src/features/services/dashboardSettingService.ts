@@ -159,7 +159,7 @@ export const AVAILABLE_WIDGETS: DashboardWidgetDefinition[] = [
   {
     id: 'total_expenses',
     title: 'TOTAL EXPENSES',
-    subtitle: 'Operating Costs',
+    subtitle: 'Total Amount Spent',
     icon: 'bi-box-seam',
     bgColor: '#c2185b', // Ruby Red
     category: 'finance',
@@ -168,7 +168,7 @@ export const AVAILABLE_WIDGETS: DashboardWidgetDefinition[] = [
   {
     id: 'total_income',
     title: 'TOTAL INCOME',
-    subtitle: 'Other Revenue',
+    subtitle: 'Total Amount Received',
     icon: 'bi-wallet2',
     bgColor: '#1b5e20', // Forest Green
     category: 'finance',

@@ -1,8 +1,6 @@
 import {apiService} from "@/infrastructure/utils/ApiService";
 import {PermissionResponse} from "@/core/auth/types";
 
-// Use relative URLs to work with Vite proxy
-const API_URL = '/api';
 
 export interface UserBasedAllMember {
   id: number;
@@ -16,8 +14,13 @@ export interface UserBasedAllMember {
   branch: string;
   notes: string;
   createdAt: string;
+  createdBy?: string;
   updatedAt: string;
-
+  updatedBy?: string;
+  editable?: boolean;
+  deletable?: boolean;
+  currentSelected?: boolean;
+  lockReason?: string | null;
 }
 
 
@@ -259,27 +262,106 @@ export async function getSelectedKhataBook(forceRefresh: boolean = false): Promi
   }
 } 
 
-export async function updateKhataBook(
+export interface UpdateSelectedKhataBookRequest {
+  organizationName: string;
+  organizationContactNumber?: string;
+  organizationEmail?: string;
+  panVatNumber?: string;
+  branch?: string;
+  organizationType?: string;
+  organizationAddress: string;
+  notes?: string;
+}
+
+/**
+ * Updates the business profile of the organization selected in the current token.
+ * The backend scopes this to the token's memberId (PUT api/v1/member/selected-member).
+ */
+export async function updateSelectedKhataBook(
+  data: UpdateSelectedKhataBookRequest
+): Promise<UserBasedAllMember> {
+  const res = await apiService.put<RestResponse<UserBasedAllMember>>(
+      'api/v1/member/selected-member',
+      data,
+      {
+        headers: {
+          ...getAuthHeaders(),
+        },
+      }
+  );
+
+  if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+    throw new Error(res?.response?.message || res.error || 'Failed to update business information');
+  }
+
+  const updated = res.response.data;
+  selectedKhataBookCache = { data: updated, timestamp: Date.now() };
+  if (updated?.organizationName) {
+    localStorage.setItem('companyName', updated.organizationName);
+  }
+  return updated;
+}
+
+export interface UpdateOwnKhataBookRequest {
+  organizationName: string;
+  organizationContactNumber?: string;
+  organizationEmail?: string;
+  panVatNumber?: string;
+  branch?: string;
+  organizationType?: string;
+  organizationAddress: string;
+  notes?: string;
+}
+
+export interface DeleteOwnKhataBookResponse {
+  id: number;
+  message: string;
+}
+
+/**
+ * Updates an Own KhataBook created via "Create Your Own KhataBook" from its parent organization.
+ * Backend enforces that root orgs (refMemberId == 0) and active-inside-itself orgs cannot be edited.
+ */
+export async function updateOwnKhataBook(
   id: number,
-  formData: FormData
-): Promise<void> {
-  try {
-    const response = await fetch(`${API_URL}/KhataBook/${id}`, {
-      method: 'PUT',
+  data: UpdateOwnKhataBookRequest
+): Promise<UserBasedAllMember> {
+  const res = await apiService.put<RestResponse<UserBasedAllMember>>(
+    `api/v1/member/own-khatabook/${id}`,
+    data,
+    {
       headers: {
         ...getAuthHeaders(),
       },
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-
-      throw new Error(
-        errorText || `Failed to update KhataBook. HTTP ${response.status}`
-      );
     }
-  } catch (error) {
-    console.error('Error updating KhataBook:', error);
-    throw error;
-  }}
+  );
+
+  if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+    throw new Error(res?.response?.message || res.error || 'Failed to update Own KhataBook');
+  }
+
+  invalidateSelectedKhataBookCache();
+  return res.response.data;
+}
+
+/**
+ * Deletes an Own KhataBook created via "Create Your Own KhataBook" from its parent organization.
+ * Backend enforces that root orgs (refMemberId == 0) and active-inside-itself orgs cannot be deleted.
+ */
+export async function deleteOwnKhataBook(id: number): Promise<DeleteOwnKhataBookResponse> {
+  const res = await apiService.delete<RestResponse<DeleteOwnKhataBookResponse>>(
+    `api/v1/member/own-khatabook/${id}`,
+    {
+      headers: {
+        ...getAuthHeaders(),
+      },
+    }
+  );
+
+  if (res.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+    throw new Error(res?.response?.message || res.error || 'Failed to delete Own KhataBook');
+  }
+
+  invalidateSelectedKhataBookCache();
+  return res.response.data;
+}

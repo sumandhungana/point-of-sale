@@ -1,13 +1,26 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Sidebar } from '@/components/Sidebar';
 import Navbar from '../components/Navbar';
 import { useAppSettings } from '@/context/AppSettingsContext';
 import { usePermission } from '@/core/rbac/usePermission';
 import { AppSettings } from '@/features/services/appSettingService';
+import {
+  DEFAULT_NOTIFICATION_SOUND_SETTINGS,
+  NOTIFICATION_SOUND_EVENT,
+  NOTIFICATION_SOUND_PRESETS,
+  NotificationSoundPreset,
+  NotificationSoundSettings,
+  generateCustomNotificationSound,
+  generatePresetWavBlob,
+  getNotificationSoundSettings,
+  playNotificationSound,
+  saveNotificationSoundSettings,
+} from '@/utils/notificationSound';
 import { toast } from 'react-toastify';
 import '../styles/AppSetting.css';
 
-type SettingCategory = 'all' | 'theme' | 'branding' | 'regional' | 'preview';
+type SettingCategory = 'all' | 'theme' | 'branding' | 'regional' | 'notifications' | 'preview';
 
 export const AppSetting: React.FC = () => {
   const { settings, saveSettings, resetSettings, updateSettings, loading: contextLoading } = useAppSettings();
@@ -16,17 +29,69 @@ export const AppSetting: React.FC = () => {
   const canUpdate = hasPermission('appSettings:update');
   const canReset = hasPermission('appSettings:reset');
 
+  const [searchParams, setSearchParams] = useSearchParams();
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [generatingSound, setGeneratingSound] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<SettingCategory>('all');
+  const [activeCategory, setActiveCategory] = useState<SettingCategory>(() => {
+    const param = searchParams.get('category');
+    if (
+      param === 'theme' ||
+      param === 'branding' ||
+      param === 'regional' ||
+      param === 'notifications' ||
+      param === 'preview'
+    ) {
+      return param;
+    }
+    return 'all';
+  });
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [formData, setFormData] = useState<AppSettings>(settings);
+  const [soundSettings, setSoundSettings] = useState<NotificationSoundSettings>(() =>
+    getNotificationSoundSettings()
+  );
 
   const logoInputRef = useRef<HTMLInputElement>(null);
   const faviconInputRef = useRef<HTMLInputElement>(null);
   const loginBgInputRef = useRef<HTMLInputElement>(null);
+  const customAudioInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const param = searchParams.get('category');
+    if (
+      param === 'all' ||
+      param === 'theme' ||
+      param === 'branding' ||
+      param === 'regional' ||
+      param === 'notifications' ||
+      param === 'preview'
+    ) {
+      setActiveCategory(param);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    const syncSound = () => setSoundSettings(getNotificationSoundSettings());
+    window.addEventListener(NOTIFICATION_SOUND_EVENT, syncSound);
+    window.addEventListener('storage', syncSound);
+    return () => {
+      window.removeEventListener(NOTIFICATION_SOUND_EVENT, syncSound);
+      window.removeEventListener('storage', syncSound);
+    };
+  }, []);
+
+  const selectCategory = (category: SettingCategory) => {
+    setActiveCategory(category);
+    if (category === 'all') {
+      searchParams.delete('category');
+    } else {
+      searchParams.set('category', category);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
 
   useEffect(() => {
     setFormData(settings);
@@ -92,6 +157,7 @@ export const AppSetting: React.FC = () => {
 
     try {
       await saveSettings(formData);
+      saveNotificationSoundSettings(soundSettings);
       toast.success('App settings saved and applied successfully!');
     } catch (err) {
       console.error('Error saving settings:', err);
@@ -119,6 +185,8 @@ export const AppSetting: React.FC = () => {
     try {
       const resetData = await resetSettings();
       setFormData(resetData);
+      const resetSound = saveNotificationSoundSettings(DEFAULT_NOTIFICATION_SOUND_SETTINGS);
+      setSoundSettings(resetSound);
       toast.success('App settings reset to defaults successfully!');
     } catch (err) {
       console.error('Error resetting settings:', err);
@@ -129,6 +197,104 @@ export const AppSetting: React.FC = () => {
       setResetting(false);
     }
   };
+
+  const updateSoundPreference = (
+    partial: Partial<NotificationSoundSettings>,
+    previewAfter = false
+  ) => {
+    const next = saveNotificationSoundSettings(partial);
+    setSoundSettings(next);
+    if (previewAfter) {
+      void playNotificationSound({ ...next, enabled: true });
+    }
+  };
+
+  const handleGenerateSound = async () => {
+    setGeneratingSound(true);
+    try {
+      const { dataUrl, name } = await generateCustomNotificationSound();
+      const next = saveNotificationSoundSettings({
+        enabled: true,
+        preset: 'custom',
+        customAudioDataUrl: dataUrl,
+        customAudioName: name,
+      });
+      setSoundSettings(next);
+      await playNotificationSound({ ...next, enabled: true });
+      toast.success(`Generated sound: ${name}`);
+    } catch (err) {
+      console.error('Failed to generate notification sound:', err);
+      toast.error('Could not generate notification sound');
+    } finally {
+      setGeneratingSound(false);
+    }
+  };
+
+  const handleDownloadSoundWav = async () => {
+    try {
+      let blob: Blob;
+      let filename: string;
+      if (soundSettings.preset === 'custom' && soundSettings.customAudioDataUrl) {
+        const res = await fetch(soundSettings.customAudioDataUrl);
+        blob = await res.blob();
+        filename = soundSettings.customAudioName || 'custom-notification-sound.wav';
+      } else {
+        const presetKey: Exclude<NotificationSoundPreset, 'custom'> =
+          soundSettings.preset === 'custom' ? 'chime' : soundSettings.preset;
+        blob = generatePresetWavBlob(presetKey);
+        filename = `notification-${presetKey}.wav`;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error('Failed to export notification sound');
+    }
+  };
+
+  const handleCustomAudioUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) {
+      toast.error('Please select a valid audio file (WAV, MP3, OGG, etc.)');
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      toast.error('Audio file must be less than 1MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      updateSoundPreference(
+        {
+          enabled: true,
+          preset: 'custom',
+          customAudioDataUrl: dataUrl,
+          customAudioName: file.name,
+        },
+        true
+      );
+      toast.success(`Loaded notification sound: ${file.name}`);
+    };
+    reader.onerror = () => toast.error('Failed to read audio file');
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const activeSoundLabel = useMemo(() => {
+    if (soundSettings.preset === 'custom') {
+      return soundSettings.customAudioName || 'Custom / Generated';
+    }
+    return (
+      NOTIFICATION_SOUND_PRESETS.find((p) => p.id === soundSettings.preset)?.label || 'Soft Chime'
+    );
+  }, [soundSettings.preset, soundSettings.customAudioName]);
 
   const uploadedAssetCount = useMemo(() => {
     return [formData.logoPath, formData.faviconPath, formData.loginBgPath].filter(Boolean).length;
@@ -166,6 +332,9 @@ export const AppSetting: React.FC = () => {
   const showRegionalSection =
     (activeCategory === 'all' || activeCategory === 'regional') &&
     matchesSearch('general regional currency symbol position date time number format language');
+  const showNotificationSection =
+    (activeCategory === 'all' || activeCategory === 'notifications') &&
+    matchesSearch('notification sound alert chime bell ping volume generate audio mute');
   const showPreviewSection =
     (activeCategory === 'all' || activeCategory === 'preview' || activeCategory === 'regional') &&
     matchesSearch('live theme currency preview sidebar top menu financial format');
@@ -176,6 +345,7 @@ export const AppSetting: React.FC = () => {
     showWorkspaceSection ||
     showBrandingSection ||
     showRegionalSection ||
+    showNotificationSection ||
     showPreviewSection;
 
   return (
@@ -209,74 +379,13 @@ export const AppSetting: React.FC = () => {
             </div>
           )}
 
-          {/* Top 3 Clickable Gradient Summary Boxes */}
-          <div className="app-setting-summary-container">
-            <div
-              className={`app-setting-summary-box theme ${activeCategory === 'theme' ? 'active-filter' : ''}`}
-              onClick={() => setActiveCategory(activeCategory === 'theme' ? 'all' : 'theme')}
-              title="Filter Theme & Color settings"
-            >
-              <div className="app-setting-summary-title-row">
-                <span className="app-setting-summary-title">Theme &amp; Colors</span>
-                {activeCategory === 'theme' && (
-                  <span className="app-setting-summary-active-pill">Active</span>
-                )}
-              </div>
-              <div className="app-setting-swatch-row">
-                <span className="swatch-dot" style={{ backgroundColor: formData.sideMenuBgColor }} />
-                <span className="swatch-dot" style={{ backgroundColor: formData.topMenuBgColor }} />
-                <span className="swatch-dot" style={{ backgroundColor: formData.appBgColor }} />
-                <span className="app-setting-summary-value-inline">3 Surfaces</span>
-              </div>
-              <span className="app-setting-summary-count-sub">
-                Sidebar, Top Navbar &amp; Workspace
-              </span>
-            </div>
-
-            <div
-              className={`app-setting-summary-box branding ${
-                activeCategory === 'branding' ? 'active-filter' : ''
-              }`}
-              onClick={() => setActiveCategory(activeCategory === 'branding' ? 'all' : 'branding')}
-              title="Filter Brand Logo & Asset settings"
-            >
-              <div className="app-setting-summary-title-row">
-                <span className="app-setting-summary-title">Branding Assets</span>
-                {activeCategory === 'branding' && (
-                  <span className="app-setting-summary-active-pill">Active</span>
-                )}
-              </div>
-              <span className="app-setting-summary-value">{uploadedAssetCount} / 3 Custom</span>
-              <span className="app-setting-summary-count-sub">Logo, Favicon &amp; Login Background</span>
-            </div>
-
-            <div
-              className={`app-setting-summary-box regional ${
-                activeCategory === 'regional' ? 'active-filter' : ''
-              }`}
-              onClick={() => setActiveCategory(activeCategory === 'regional' ? 'all' : 'regional')}
-              title="Filter Currency, Date & Locale settings"
-            >
-              <div className="app-setting-summary-title-row">
-                <span className="app-setting-summary-title">Currency &amp; Locale</span>
-                {activeCategory === 'regional' && (
-                  <span className="app-setting-summary-active-pill">Active</span>
-                )}
-              </div>
-              <span className="app-setting-summary-value">{sampleFormattedCurrency}</span>
-              <span className="app-setting-summary-count-sub">
-                {formData.dateFormat} • {formData.language}
-              </span>
-            </div>
-          </div>
-
-          {/* Unified Fluid Toolbar */}
+          {/* Unified Fluid Toolbar (First Row matching Customer/Supplier) */}
           <div className="app-setting-toolbar">
             <button
               type="button"
               className="app-setting-toolbar-btn app-setting-all-btn"
               onClick={() => {
-                setActiveCategory('all');
+                selectCategory('all');
                 setSearchQuery('');
               }}
             >
@@ -309,13 +418,14 @@ export const AppSetting: React.FC = () => {
                 <i className="bi bi-funnel app-setting-search-sort-icon" />
                 <select
                   value={activeCategory}
-                  onChange={(e) => setActiveCategory(e.target.value as SettingCategory)}
+                  onChange={(e) => selectCategory(e.target.value as SettingCategory)}
                   title="Filter setting sections"
                 >
                   <option value="all">All Sections</option>
                   <option value="theme">Theme &amp; Colors</option>
                   <option value="branding">Branding &amp; Assets</option>
                   <option value="regional">Currency &amp; Locale</option>
+                  <option value="notifications">Notification &amp; Sound</option>
                   <option value="preview">Live Preview</option>
                 </select>
               </div>
@@ -339,6 +449,90 @@ export const AppSetting: React.FC = () => {
                 <i className={`bi ${canUpdate ? 'bi-pencil-square' : 'bi-lock'}`} />
                 <span>{canUpdate ? 'Editable' : 'Read-Only'}</span>
               </div>
+            </div>
+          </div>
+
+          {/* Clickable Gradient Summary Boxes */}
+          <div className="app-setting-summary-container">
+            <div
+              className={`app-setting-summary-box theme ${activeCategory === 'theme' ? 'active-filter' : ''}`}
+              onClick={() => selectCategory(activeCategory === 'theme' ? 'all' : 'theme')}
+              title="Filter Theme & Color settings"
+            >
+              <div className="app-setting-summary-title-row">
+                <span className="app-setting-summary-title">Theme &amp; Colors</span>
+                {activeCategory === 'theme' && (
+                  <span className="app-setting-summary-active-pill">Active</span>
+                )}
+              </div>
+              <div className="app-setting-swatch-row">
+                <span className="swatch-dot" style={{ backgroundColor: formData.sideMenuBgColor }} />
+                <span className="swatch-dot" style={{ backgroundColor: formData.topMenuBgColor }} />
+                <span className="swatch-dot" style={{ backgroundColor: formData.appBgColor }} />
+                <span className="app-setting-summary-value-inline">3 Surfaces</span>
+              </div>
+              <span className="app-setting-summary-count-sub">
+                Sidebar, Top Navbar &amp; Workspace
+              </span>
+            </div>
+
+            <div
+              className={`app-setting-summary-box branding ${
+                activeCategory === 'branding' ? 'active-filter' : ''
+              }`}
+              onClick={() => selectCategory(activeCategory === 'branding' ? 'all' : 'branding')}
+              title="Filter Brand Logo & Asset settings"
+            >
+              <div className="app-setting-summary-title-row">
+                <span className="app-setting-summary-title">Branding Assets</span>
+                {activeCategory === 'branding' && (
+                  <span className="app-setting-summary-active-pill">Active</span>
+                )}
+              </div>
+              <span className="app-setting-summary-value">{uploadedAssetCount} / 3 Custom</span>
+              <span className="app-setting-summary-count-sub">Logo, Favicon &amp; Login Background</span>
+            </div>
+
+            <div
+              className={`app-setting-summary-box regional ${
+                activeCategory === 'regional' ? 'active-filter' : ''
+              }`}
+              onClick={() => selectCategory(activeCategory === 'regional' ? 'all' : 'regional')}
+              title="Filter Currency, Date & Locale settings"
+            >
+              <div className="app-setting-summary-title-row">
+                <span className="app-setting-summary-title">Currency &amp; Locale</span>
+                {activeCategory === 'regional' && (
+                  <span className="app-setting-summary-active-pill">Active</span>
+                )}
+              </div>
+              <span className="app-setting-summary-value">{sampleFormattedCurrency}</span>
+              <span className="app-setting-summary-count-sub">
+                {formData.dateFormat} • {formData.language}
+              </span>
+            </div>
+
+            <div
+              className={`app-setting-summary-box notifications ${
+                activeCategory === 'notifications' ? 'active-filter' : ''
+              }`}
+              onClick={() =>
+                selectCategory(activeCategory === 'notifications' ? 'all' : 'notifications')
+              }
+              title="Filter Notification & Sound settings"
+            >
+              <div className="app-setting-summary-title-row">
+                <span className="app-setting-summary-title">Notification Sound</span>
+                {activeCategory === 'notifications' && (
+                  <span className="app-setting-summary-active-pill">Active</span>
+                )}
+              </div>
+              <span className="app-setting-summary-value">
+                {soundSettings.enabled ? 'Enabled' : 'Muted'}
+              </span>
+              <span className="app-setting-summary-count-sub">
+                {activeSoundLabel} • {Math.round(soundSettings.volume * 100)}%
+              </span>
             </div>
           </div>
 
@@ -576,7 +770,7 @@ export const AppSetting: React.FC = () => {
                         <input
                           type="color"
                           name="appBgColor"
-                          value={formData.appBgColor}
+                          value={/^#[0-9a-fA-F]{6}$/.test(formData.appBgColor) ? formData.appBgColor : '#f8f9fa'}
                           onChange={handleInputChange}
                           disabled={!canUpdate}
                           className="app-setting-color-preview"
@@ -601,7 +795,7 @@ export const AppSetting: React.FC = () => {
                         <input
                           type="color"
                           name="appForegroundColor"
-                          value={formData.appForegroundColor}
+                          value={/^#[0-9a-fA-F]{6}$/.test(formData.appForegroundColor) ? formData.appForegroundColor : '#212529'}
                           onChange={handleInputChange}
                           disabled={!canUpdate}
                           className="app-setting-color-preview"
@@ -916,6 +1110,224 @@ export const AppSetting: React.FC = () => {
                         <option value="Chinese">Chinese</option>
                       </select>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Section 6: Notification & Sound Settings */}
+              {showNotificationSection && (
+                <div className="app-setting-section" id="notifications-sound-section">
+                  <div className="app-setting-section-header">
+                    <h2 className="app-setting-section-title">
+                      <i className="bi bi-bell-fill" />
+                      Notification &amp; Sound Settings
+                    </h2>
+                    <span className="app-setting-section-chip">
+                      {soundSettings.enabled ? `Active: ${activeSoundLabel}` : 'Sound Muted'}
+                    </span>
+                  </div>
+
+                  <div className="app-setting-sound-top-grid">
+                    <div className="app-setting-sound-toggle-card">
+                      <div className="app-setting-sound-toggle-info">
+                        <div className="app-setting-sound-toggle-title">
+                          <i
+                            className={`bi ${
+                              soundSettings.enabled
+                                ? 'bi-volume-up-fill text-primary'
+                                : 'bi-volume-mute-fill text-muted'
+                            }`}
+                          />
+                          <span>Play Sound on New Notifications</span>
+                        </div>
+                        <p className="app-setting-sound-toggle-desc">
+                          Automatically plays the selected alert tone when new low-stock, loan EMI,
+                          or organization notifications arrive.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={soundSettings.enabled}
+                        className={`app-setting-sound-switch ${
+                          soundSettings.enabled ? 'is-on' : 'is-off'
+                        }`}
+                        onClick={() =>
+                          updateSoundPreference(
+                            { enabled: !soundSettings.enabled },
+                            !soundSettings.enabled
+                          )
+                        }
+                      >
+                        <span className="switch-knob" />
+                        <span className="switch-label">
+                          {soundSettings.enabled ? 'ON' : 'OFF'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="app-setting-sound-volume-card">
+                      <div className="app-setting-sound-volume-header">
+                        <label className="app-setting-label" htmlFor="notif-volume-slider">
+                          <i className="bi bi-sliders" />
+                          Alert Volume ({Math.round(soundSettings.volume * 100)}%)
+                        </label>
+                        <div className="app-setting-sound-quick-actions">
+                          <button
+                            type="button"
+                            className="app-setting-upload-btn"
+                            onClick={() => void playNotificationSound({ ...soundSettings, enabled: true })}
+                          >
+                            <i className="bi bi-play-fill" /> Test Sound
+                          </button>
+                          <button
+                            type="button"
+                            className="app-setting-upload-btn"
+                            onClick={() => void handleDownloadSoundWav()}
+                            title="Download current sound as a .wav file"
+                          >
+                            <i className="bi bi-download" /> Export WAV
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        id="notif-volume-slider"
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(soundSettings.volume * 100)}
+                        onChange={(e) =>
+                          updateSoundPreference({ volume: Number(e.target.value) / 100 })
+                        }
+                        className="app-setting-volume-slider"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="app-setting-sound-presets-wrap">
+                    <div className="app-setting-sound-presets-label">
+                      <i className="bi bi-music-note-beamed" /> Built-in Notification Tones
+                    </div>
+                    <div className="app-setting-sound-preset-grid">
+                      {NOTIFICATION_SOUND_PRESETS.map((preset) => {
+                        const isSelected = soundSettings.preset === preset.id;
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`app-setting-sound-preset-card ${
+                              isSelected ? 'selected' : ''
+                            }`}
+                            onClick={() =>
+                              updateSoundPreference(
+                                { preset: preset.id, enabled: true },
+                                true
+                              )
+                            }
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                updateSoundPreference(
+                                  { preset: preset.id, enabled: true },
+                                  true
+                                );
+                              }
+                            }}
+                          >
+                            <div className="preset-card-top">
+                              <span className="preset-name">{preset.label}</span>
+                              <button
+                                type="button"
+                                className="preset-play-pill"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void playNotificationSound({
+                                    preset: preset.id,
+                                    volume: soundSettings.volume,
+                                    enabled: true,
+                                  });
+                                }}
+                                title={`Preview ${preset.label}`}
+                              >
+                                <i className="bi bi-play-circle-fill" />
+                              </button>
+                            </div>
+                            <span className="preset-desc">{preset.description}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="app-setting-sound-generator-bar">
+                    <div className="app-setting-sound-generator-info">
+                      <div className="app-setting-sound-toggle-title">
+                        <i className="bi bi-soundwave" />
+                        <span>Generate or Upload Custom Sound</span>
+                      </div>
+                      <p className="app-setting-sound-toggle-desc">
+                        {soundSettings.customAudioDataUrl
+                          ? `Custom active file: ${soundSettings.customAudioName || 'Custom Sound'}`
+                          : 'Synthesize a unique pleasant chime tone automatically or upload your own audio clip.'}
+                      </p>
+                    </div>
+                    <div className="app-setting-sound-generator-actions">
+                      <button
+                        type="button"
+                        className="app-setting-generate-sound-btn"
+                        onClick={() => void handleGenerateSound()}
+                        disabled={generatingSound}
+                      >
+                        <i className={`bi ${generatingSound ? 'bi-arrow-clockwise spin' : 'bi-stars'}`} />
+                        <span>{generatingSound ? 'Generating...' : 'Generate Sound'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className="app-setting-upload-btn"
+                        onClick={() => customAudioInputRef.current?.click()}
+                      >
+                        <i className="bi bi-upload" /> Upload Audio
+                      </button>
+
+                      {soundSettings.customAudioDataUrl && (
+                        <>
+                          <button
+                            type="button"
+                            className={`app-setting-upload-btn ${
+                              soundSettings.preset === 'custom' ? 'is-active-custom' : ''
+                            }`}
+                            onClick={() =>
+                              updateSoundPreference({ preset: 'custom', enabled: true }, true)
+                            }
+                          >
+                            <i className="bi bi-play-fill" /> Use Custom
+                          </button>
+                          <button
+                            type="button"
+                            className="app-setting-remove-btn"
+                            onClick={() =>
+                              updateSoundPreference({
+                                preset: soundSettings.preset === 'custom' ? 'chime' : soundSettings.preset,
+                                customAudioDataUrl: null,
+                                customAudioName: null,
+                              })
+                            }
+                          >
+                            <i className="bi bi-trash" /> Clear
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <input
+                      ref={customAudioInputRef}
+                      type="file"
+                      accept="audio/*"
+                      style={{ display: 'none' }}
+                      onChange={handleCustomAudioUpload}
+                    />
                   </div>
                 </div>
               )}

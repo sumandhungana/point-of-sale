@@ -24,4 +24,6 @@ public interface UserMemberRepository  extends ReactiveStreamsCrudRepository<Use
 
     @Join(value = "user", type = Join.Type.FETCH)
     Flux<UserMemberEntity> findByMemberId(Long memberId);
+
+    Mono<Void> deleteByMemberId(Long memberId);
 }

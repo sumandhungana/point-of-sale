@@ -1,642 +1,843 @@
-import Navbar from '@/components/Navbar';
-import { Sidebar } from '@/components/Sidebar';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-
 import {
+    ListPageLayout,
+    ListToolbar,
+    ListToolbarButton,
+    ListStats,
+    ListError,
+    ListLoading,
+    ListEmpty,
+    ListContainer,
+    ListCard,
+    ListAvatar,
+    ListBadge,
+    ListAmount,
+    ListCardButton,
+    ListAddButton,
+} from '@/components/list/ListPage';
+import {
+    FormModal,
+    FormSection,
+    FormGrid,
+    FormField,
+    FormAlert,
+    FormButton,
+    FormActions,
+    fieldClass,
+} from '@/components/form/FormPage';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { useAppSettings } from '@/context/AppSettingsContext';
+import { usePermission } from '@/core/rbac/usePermission';
+import { getRelativeTime } from '@/utils/relativeTime';
+import {
+    getKhataBooks,
     getSelectedKhataBook,
-    updateKhataBook,
+    updateOwnKhataBook,
+    deleteOwnKhataBook,
+    switchKhataBook,
+    UserBasedAllMember,
 } from '@/features/services/khataBookService';
-
 import '../styles/BusinessSetting.css';
 
-type BusinessSectionFilter = 'all' | 'profile' | 'business' | 'financial';
+// Same choices as the onboarding form (features/onboarding/pages/AddKhataBook.tsx)
+const ORGANIZATION_TYPES: { value: string; label: string }[] = [
+    { value: 'Individual', label: 'Individual' },
+    { value: 'Sole Proprietorship', label: 'Sole Proprietorship' },
+    { value: 'Partnership', label: 'Partnership' },
+    { value: 'Private Limited', label: 'Private Limited' },
+    { value: 'Public Limited', label: 'Public Limited' },
+    { value: 'Non Profit', label: 'Non Profit Organization' },
+    { value: 'Other', label: 'Other' },
+];
 
-const CATEGORY_LABELS: Record<string, string> = {
-    '0': 'Retail',
-    '1': 'Wholesale',
-    '2': 'Manufacturing',
-    '3': 'Service',
+interface KhataBookFormState {
+    organizationName: string;
+    organizationContactNumber: string;
+    organizationEmail: string;
+    panVatNumber: string;
+    branch: string;
+    organizationType: string;
+    organizationAddress: string;
+    notes: string;
+}
+
+const EMPTY_FORM: KhataBookFormState = {
+    organizationName: '',
+    organizationContactNumber: '',
+    organizationEmail: '',
+    panVatNumber: '',
+    branch: '',
+    organizationType: '',
+    organizationAddress: '',
+    notes: '',
 };
 
-const TYPE_LABELS: Record<string, string> = {
-    '0': 'Sole Proprietorship',
-    '1': 'Partnership',
-    '2': 'Corporation',
-    '3': 'LLC',
-};
+const toForm = (member: UserBasedAllMember): KhataBookFormState => ({
+    organizationName: member.organizationName || '',
+    organizationContactNumber: member.organizationContactNumber || '',
+    organizationEmail: member.organizationEmail || '',
+    panVatNumber: member.panVatNumber || '',
+    branch: member.branch || '',
+    organizationType: member.organizationType || '',
+    organizationAddress: member.organizationAddress || '',
+    notes: member.notes || '',
+});
 
 const BusinessSetting: React.FC = () => {
-    const fileInputRef = useRef<HTMLInputElement>(null);
+    const navigate = useNavigate();
+    const { formatDate } = useAppSettings();
+    const { hasPermission } = usePermission();
 
-    const [isLoading, setIsLoading] = useState(true);
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [sectionFilter, setSectionFilter] = useState<BusinessSectionFilter>('all');
-    const [searchQuery, setSearchQuery] = useState('');
+    const canOnboard = hasPermission('ownKhataBook:onboarding');
+    const canEdit = hasPermission('ownKhataBook:update');
+    const canDelete = hasPermission('ownKhataBook:delete');
+    const canSwitch = hasPermission('ownKhataBook:switch');
 
-    const [selectedImage, setSelectedImage] = useState<File | null>(null);
+    const [khataBooks, setKhataBooks] = useState<UserBasedAllMember[]>([]);
+    const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null);
+    const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [error, setError] = useState<string>('');
 
-    const [formData, setFormData] = useState({
-        id: 0,
-        companyName: '',
-        companyNumber: '',
-        companyAddress: '',
-        companyEmail: '',
-        businessCategory: '',
-        businessType: '',
-        taxVat: false,
-        bookAccount: false,
-        kyc: false,
-        imagePath: '',
-    });
+    // Search, Filter & Sort state (matching Customer List UI)
+    const [searchQuery, setSearchQuery] = useState<string>('');
+    const [filterBy, setFilterBy] = useState<string>('all');
+    const [sortBy, setSortBy] = useState<string>('mostRecent');
 
-    useEffect(() => {
-        void fetchSelectedKhataBook();
-    }, []);
+    // View Modal state
+    const [viewingKhataBook, setViewingKhataBook] = useState<UserBasedAllMember | null>(null);
 
-    const fetchSelectedKhataBook = async () => {
+    // Edit Modal state
+    const [editingKhataBook, setEditingKhataBook] = useState<UserBasedAllMember | null>(null);
+    const [editForm, setEditForm] = useState<KhataBookFormState>(EMPTY_FORM);
+    const [modalError, setModalError] = useState<string>('');
+    const [isSaving, setIsSaving] = useState<boolean>(false);
+
+    // Delete Confirmation Modal state
+    const [deletingKhataBook, setDeletingKhataBook] = useState<UserBasedAllMember | null>(null);
+    const [isDeleting, setIsDeleting] = useState<boolean>(false);
+
+    const loadKhataBooks = useCallback(async () => {
+        setIsLoading(true);
+        setError('');
         try {
-            setIsLoading(true);
-            const data = await getSelectedKhataBook();
+            const [listRes, selectedRes] = await Promise.allSettled([
+                getKhataBooks(),
+                getSelectedKhataBook(true),
+            ]);
 
-            setFormData({
-                id: data.id,
-                companyName: data.organizationName || '',
-                companyNumber: data.organizationContactNumber || '',
-                companyAddress: data.organizationAddress || '',
-                companyEmail: data.organizationEmail || '',
-                businessCategory: '',
-                businessType: data.organizationType || '',
-                taxVat: false,
-                bookAccount: false,
-                kyc: false,
-                imagePath: '',
-            });
-        } catch (error) {
-            console.error('Error loading KhataBook:', error);
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : 'Failed to load business settings'
-            );
+            const list = listRes.status === 'fulfilled' && Array.isArray(listRes.value) ? listRes.value : [];
+            const activeId =
+                selectedRes.status === 'fulfilled' && selectedRes.value?.id
+                    ? Number(selectedRes.value.id)
+                    : Number(localStorage.getItem('selectedKhataBookId') || 0) || null;
+
+            setKhataBooks(list);
+            setSelectedMemberId(activeId);
+        } catch (err) {
+            console.error('Error loading Own KhataBooks:', err);
+            const msg = err instanceof Error ? err.message : 'Failed to load KhataBooks';
+            setError(msg);
+            toast.error(msg);
         } finally {
             setIsLoading(false);
         }
-    };
+    }, []);
 
-    const handleInputChange = (
-        e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-    ) => {
-        const { name, value, type } = e.target;
+    useEffect(() => {
+        void loadKhataBooks();
+    }, [loadKhataBooks]);
 
-        setFormData((prev) => ({
-            ...prev,
-            [name]:
-                type === 'checkbox'
-                    ? (e.target as HTMLInputElement).checked
-                    : value,
-        }));
-    };
+    const getAccessState = useCallback(
+        (kb: UserBasedAllMember) => {
+            const isOwnKhataBook = Boolean(kb.referenceMemberId && Number(kb.referenceMemberId) > 0);
+            const isCurrentSelected =
+                typeof kb.currentSelected === 'boolean'
+                    ? kb.currentSelected
+                    : selectedMemberId !== null && Number(kb.id) === Number(selectedMemberId);
 
-    const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
+            const isManageable =
+                typeof kb.editable === 'boolean'
+                    ? kb.editable
+                    : Boolean(
+                          isOwnKhataBook &&
+                              !isCurrentSelected &&
+                              selectedMemberId !== null &&
+                              Number(kb.referenceMemberId) === Number(selectedMemberId)
+                      );
 
-        setSelectedImage(file);
-        const imageUrl = URL.createObjectURL(file);
-
-        setFormData((prev) => ({
-            ...prev,
-            imagePath: imageUrl,
-        }));
-    };
-
-    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-
-        if (!formData.companyName.trim()) {
-            toast.error('Name is required!');
-            return;
-        }
-
-        if (!formData.id) {
-            toast.error('KhataBook ID not found!');
-            return;
-        }
-
-        setIsSubmitting(true);
-
-        try {
-            const dataToSend = new FormData();
-            dataToSend.append('CompanyName', formData.companyName);
-            dataToSend.append('CompanyNumber', formData.companyNumber);
-            dataToSend.append('CompanyAddress', formData.companyAddress);
-            dataToSend.append('CompanyEmail', formData.companyEmail);
-            dataToSend.append('BusinessCategory', formData.businessCategory);
-            dataToSend.append('BusinessType', formData.businessType);
-            dataToSend.append('TaxVat', String(formData.taxVat));
-            dataToSend.append('BookAccount', String(formData.bookAccount));
-            dataToSend.append('KYC', String(formData.kyc));
-
-            if (selectedImage) {
-                dataToSend.append('imageFile', selectedImage);
+            let lockReason = kb.lockReason || '';
+            if (!isManageable && !lockReason) {
+                if (!isOwnKhataBook) {
+                    lockReason = 'Primary organization (Super Admin / Self-Registered) cannot be edited or deleted';
+                } else if (isCurrentSelected) {
+                    lockReason = 'Cannot edit or delete the currently active Own KhataBook from within itself';
+                } else {
+                    lockReason = 'Only users from the parent organization can edit or delete this Own KhataBook';
+                }
             }
 
-            await updateKhataBook(formData.id, dataToSend);
+            return {
+                isOwnKhataBook,
+                isCurrentSelected,
+                editable: isManageable,
+                deletable: typeof kb.deletable === 'boolean' ? kb.deletable : isManageable,
+                lockReason,
+            };
+        },
+        [selectedMemberId]
+    );
 
-            toast.success('Business settings updated successfully!');
-            setSelectedImage(null);
-            await fetchSelectedKhataBook();
-        } catch (error) {
-            console.error('Update error:', error);
-            toast.error(
-                error instanceof Error
-                    ? error.message
-                    : 'Failed to update business settings'
-            );
+    const stats = useMemo(() => {
+        let manageableCount = 0;
+        let lockedCount = 0;
+        khataBooks.forEach((kb) => {
+            const access = getAccessState(kb);
+            if (access.editable) manageableCount += 1;
+            else lockedCount += 1;
+        });
+        return {
+            total: khataBooks.length,
+            manageable: manageableCount,
+            locked: lockedCount,
+        };
+    }, [khataBooks, getAccessState]);
+
+    const filteredAndSortedKhataBooks = useMemo(() => {
+        const q = searchQuery.toLowerCase().trim();
+        return [...khataBooks]
+            .filter((kb) => {
+                if (q) {
+                    const name = (kb.organizationName || '').toLowerCase();
+                    const phone = (kb.organizationContactNumber || '').toLowerCase();
+                    const branch = (kb.branch || '').toLowerCase();
+                    const address = (kb.organizationAddress || '').toLowerCase();
+                    const email = (kb.organizationEmail || '').toLowerCase();
+                    if (
+                        !name.includes(q) &&
+                        !phone.includes(q) &&
+                        !branch.includes(q) &&
+                        !address.includes(q) &&
+                        !email.includes(q) &&
+                        !String(kb.id).includes(q)
+                    ) {
+                        return false;
+                    }
+                }
+
+                const access = getAccessState(kb);
+                switch (filterBy) {
+                    case 'manageable':
+                        return access.editable;
+                    case 'own':
+                        return access.isOwnKhataBook;
+                    case 'locked':
+                        return !access.editable;
+                    default:
+                        return true;
+                }
+            })
+            .sort((a, b) => {
+                const timeA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+                const timeB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+                switch (sortBy) {
+                    case 'mostRecent':
+                        return timeB - timeA;
+                    case 'oldest':
+                        return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
+                    case 'byName':
+                        return (a.organizationName || '').localeCompare(b.organizationName || '');
+                    default:
+                        return 0;
+                }
+            });
+    }, [khataBooks, searchQuery, filterBy, sortBy, getAccessState]);
+
+    const typeOptions = useMemo(() => {
+        const currentType = editForm.organizationType;
+        if (currentType && !ORGANIZATION_TYPES.some((t) => t.value === currentType)) {
+            return [...ORGANIZATION_TYPES, { value: currentType, label: currentType }];
+        }
+        return ORGANIZATION_TYPES;
+    }, [editForm.organizationType]);
+
+    const handleOpenEdit = (kb: UserBasedAllMember) => {
+        const access = getAccessState(kb);
+        if (!access.editable) {
+            toast.warning(access.lockReason || 'This KhataBook cannot be edited');
+            return;
+        }
+        setEditingKhataBook(kb);
+        setEditForm(toForm(kb));
+        setModalError('');
+    };
+
+    const handleEditChange = (
+        e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+    ) => {
+        const { name, value } = e.target;
+        setEditForm((prev) => ({ ...prev, [name]: value }));
+    };
+
+    const handleSaveEdit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingKhataBook) return;
+
+        if (!editForm.organizationName.trim()) {
+            setModalError('Organization Name is required.');
+            return;
+        }
+        if (!editForm.organizationAddress.trim()) {
+            setModalError('Organization Address is required.');
+            return;
+        }
+
+        setIsSaving(true);
+        setModalError('');
+        try {
+            const updated = await updateOwnKhataBook(editingKhataBook.id, {
+                organizationName: editForm.organizationName.trim(),
+                organizationContactNumber: editForm.organizationContactNumber.trim(),
+                organizationEmail: editForm.organizationEmail.trim(),
+                panVatNumber: editForm.panVatNumber.trim(),
+                branch: editForm.branch.trim(),
+                organizationType: editForm.organizationType,
+                organizationAddress: editForm.organizationAddress.trim(),
+                notes: editForm.notes.trim(),
+            });
+
+            setKhataBooks((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+            setEditingKhataBook(null);
+            toast.success(`"${updated.organizationName}" updated successfully!`);
+        } catch (err) {
+            console.error('Error updating Own KhataBook:', err);
+            const msg = err instanceof Error ? err.message : 'Failed to update Own KhataBook';
+            setModalError(msg);
+            toast.error(msg);
         } finally {
-            setIsSubmitting(false);
+            setIsSaving(false);
         }
     };
 
-    const enabledComplianceCount = useMemo(() => {
-        return [formData.taxVat, formData.bookAccount, formData.kyc].filter(Boolean).length;
-    }, [formData.taxVat, formData.bookAccount, formData.kyc]);
-
-    const categoryLabel = CATEGORY_LABELS[formData.businessCategory] || formData.businessCategory || 'Retail';
-    const typeLabel = TYPE_LABELS[formData.businessType] || formData.businessType || 'Standard';
-
-    const logoSrc = useMemo(() => {
-        if (!formData.imagePath) return '';
-        if (
-            formData.imagePath.startsWith('blob:') ||
-            formData.imagePath.startsWith('data:') ||
-            formData.imagePath.startsWith('http')
-        ) {
-            return formData.imagePath;
+    const handleOpenDelete = (kb: UserBasedAllMember) => {
+        const access = getAccessState(kb);
+        if (!access.deletable) {
+            toast.warning(access.lockReason || 'This KhataBook cannot be deleted');
+            return;
         }
-        return `http://localhost:5000${formData.imagePath}`;
-    }, [formData.imagePath]);
-
-    const matchesSearch = (keywords: string) => {
-        if (!searchQuery.trim()) return true;
-        return keywords.toLowerCase().includes(searchQuery.toLowerCase().trim());
+        setDeletingKhataBook(kb);
     };
 
-    const showProfileSection =
-        (sectionFilter === 'all' || sectionFilter === 'profile') &&
-        matchesSearch(
-            `logo brand profile photo ${formData.companyName} ${formData.companyEmail} ${formData.companyNumber}`
-        );
+    const handleConfirmDelete = async () => {
+        if (!deletingKhataBook) return;
+        setIsDeleting(true);
+        try {
+            const res = await deleteOwnKhataBook(deletingKhataBook.id);
+            setKhataBooks((prev) => prev.filter((item) => item.id !== deletingKhataBook.id));
+            if (viewingKhataBook?.id === deletingKhataBook.id) {
+                setViewingKhataBook(null);
+            }
+            toast.success(res.message || `"${deletingKhataBook.organizationName}" deleted successfully!`);
+            setDeletingKhataBook(null);
+        } catch (err) {
+            console.error('Error deleting Own KhataBook:', err);
+            toast.error(err instanceof Error ? err.message : 'Failed to delete Own KhataBook');
+        } finally {
+            setIsDeleting(false);
+        }
+    };
 
-    const showBusinessSection =
-        (sectionFilter === 'all' || sectionFilter === 'business') &&
-        matchesSearch(
-            `business info company name number address email category type ${categoryLabel} ${typeLabel}`
-        );
+    const handleSwitch = async (kb: UserBasedAllMember) => {
+        try {
+            await switchKhataBook(kb.id, kb.referenceMemberId);
+        } catch (err) {
+            console.error('Error switching KhataBook:', err);
+            toast.error('Failed to switch KhataBook. Please try again.');
+        }
+    };
 
-    const showFinancialSection =
-        (sectionFilter === 'all' || sectionFilter === 'financial') &&
-        matchesSearch('financial info compliance tax vat book account kyc');
-
-    const anySectionVisible = showProfileSection || showBusinessSection || showFinancialSection;
+    const toggleFilter = (next: string) => {
+        setFilterBy((prev) => (prev === next ? 'all' : next));
+    };
 
     return (
-        <div className="update-khatabook-page-wrapper">
-            <Sidebar />
-            <Navbar />
+        <ListPageLayout>
+            <ListToolbar
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search Own KhataBooks by name, phone, branch, address..."
+                selects={[
+                    {
+                        kind: 'filter',
+                        value: filterBy,
+                        onChange: setFilterBy,
+                        title: 'Filter KhataBooks',
+                        options: [
+                            { value: 'all', label: 'All KhataBooks' },
+                            { value: 'manageable', label: 'Editable / Deletable' },
+                            { value: 'own', label: 'Own KhataBooks' },
+                            { value: 'locked', label: 'Protected / Locked' },
+                        ],
+                    },
+                    {
+                        kind: 'sort',
+                        value: sortBy,
+                        onChange: setSortBy,
+                        title: 'Sort KhataBooks',
+                        options: [
+                            { value: 'mostRecent', label: 'Most Recent' },
+                            { value: 'byName', label: 'Name (A-Z)' },
+                            { value: 'oldest', label: 'Oldest' },
+                        ],
+                    },
+                ]}
+                actions={
+                    <>
+                        <ListToolbarButton
+                            icon="bi-trash3"
+                            label="Recycle Bin"
+                            variant="secondary"
+                            onClick={() => navigate('/settings/recycle-bin')}
+                            title="Open Recycle Bin to view or restore deleted KhataBooks"
+                        />
+                        <ListToolbarButton
+                            icon="bi-arrow-clockwise"
+                            label="Refresh"
+                            variant="secondary"
+                            onClick={() => void loadKhataBooks()}
+                            disabled={isLoading}
+                            title="Reload KhataBook list"
+                        />
+                    </>
+                }
+            />
 
-            <div className="update-khatabook-page-main">
-                <div className="update-khata-book-container">
-                    {/* Top 3 Clickable Gradient Summary Boxes */}
-                    <div className="business-summary-container">
-                        <div
-                            className={`business-summary-box profile ${
-                                sectionFilter === 'profile' ? 'active-filter' : ''
-                            }`}
-                            onClick={() =>
-                                setSectionFilter(sectionFilter === 'profile' ? 'all' : 'profile')
-                            }
-                            title="Filter Logo & Brand Profile"
-                        >
-                            <div className="business-summary-title-row">
-                                <span className="business-summary-title">Organization Profile</span>
-                                {sectionFilter === 'profile' && (
-                                    <span className="business-summary-active-pill">Active</span>
+            <ListStats
+                items={[
+                    {
+                        label: 'Total KhataBooks',
+                        value: stats.total,
+                        icon: 'bi-journal-bookmark',
+                        tone: 'blue',
+                        sub: 'All linked business ledgers',
+                        onClick: () => setFilterBy('all'),
+                        active: filterBy === 'all',
+                        title: 'Show all KhataBooks',
+                    },
+                    {
+                        label: 'Editable / Deletable',
+                        value: stats.manageable,
+                        icon: 'bi-pencil-square',
+                        tone: 'green',
+                        sub: 'Own KhataBooks under active org',
+                        onClick: () => toggleFilter('manageable'),
+                        active: filterBy === 'manageable',
+                        title: 'Filter editable & deletable Own KhataBooks',
+                    },
+                    {
+                        label: 'Protected / Locked',
+                        value: stats.locked,
+                        icon: 'bi-shield-lock',
+                        tone: 'amber',
+                        sub: 'Primary or currently active ledger',
+                        onClick: () => toggleFilter('locked'),
+                        active: filterBy === 'locked',
+                        title: 'Filter protected or locked KhataBooks',
+                    },
+                ]}
+            />
+
+            <ListError message={error} onDismiss={() => setError('')} />
+
+            {isLoading ? (
+                <ListLoading label="Loading KhataBooks..." />
+            ) : filteredAndSortedKhataBooks.length === 0 ? (
+                <ListEmpty
+                    icon="📒"
+                    title="No KhataBooks Found"
+                    message={
+                        searchQuery || filterBy !== 'all'
+                            ? 'Try adjusting your search or filter criteria.'
+                            : canOnboard
+                              ? 'Click "+ Add KhataBook" below to create your own KhataBook.'
+                              : 'No KhataBooks are linked to your account.'
+                    }
+                />
+            ) : (
+                <ListContainer>
+                    {filteredAndSortedKhataBooks.map((kb) => {
+                        const access = getAccessState(kb);
+                        const latestTimestamp = kb.updatedAt || kb.createdAt;
+
+                        return (
+                            <ListCard
+                                key={kb.id}
+                                onClick={() => setViewingKhataBook(kb)}
+                                tooltip="Click to view KhataBook details"
+                                avatar={<ListAvatar name={kb.organizationName || 'K'} />}
+                                title={kb.organizationName || 'Unnamed KhataBook'}
+                                idBadge={`KHATA-${kb.id}`}
+                                badges={
+                                    <>
+                                        {access.isCurrentSelected && (
+                                            <ListBadge tone="green" title="Currently active organization">
+                                                Active
+                                            </ListBadge>
+                                        )}
+                                        {access.isOwnKhataBook ? (
+                                            <ListBadge tone="blue" title="Created via Create Your Own KhataBook">
+                                                Own KhataBook
+                                            </ListBadge>
+                                        ) : (
+                                            <ListBadge
+                                                tone="purple"
+                                                title="Onboarded via Super Admin or Self-Registration"
+                                            >
+                                                Primary Organization
+                                            </ListBadge>
+                                        )}
+                                        {!access.editable && (
+                                            <ListBadge tone="amber" title={access.lockReason}>
+                                                <i className="bi bi-lock-fill" /> Locked
+                                            </ListBadge>
+                                        )}
+                                    </>
+                                }
+                                meta={[
+                                    {
+                                        icon: 'bi-telephone',
+                                        text: kb.organizationContactNumber || 'No phone number',
+                                    },
+                                    {
+                                        icon: 'bi-geo-alt',
+                                        text:
+                                            [kb.organizationAddress, kb.branch].filter(Boolean).join(' • ') ||
+                                            'No address provided',
+                                    },
+                                    {
+                                        icon: 'bi-clock',
+                                        text: getRelativeTime(latestTimestamp, 'Recently'),
+                                    },
+                                ]}
+                                right={
+                                    <ListAmount
+                                        label={kb.branch ? `Branch: ${kb.branch}` : 'Type'}
+                                        value={kb.organizationType || 'Business'}
+                                        tone="info"
+                                    />
+                                }
+                                actions={
+                                    <>
+                                        <ListCardButton
+                                            label="View"
+                                            variant="view"
+                                            icon="bi-eye"
+                                            onClick={() => setViewingKhataBook(kb)}
+                                            title="View KhataBook details"
+                                        />
+                                        {canEdit && (
+                                            <ListCardButton
+                                                label="Edit"
+                                                variant="edit"
+                                                icon="bi-pencil"
+                                                onClick={() => handleOpenEdit(kb)}
+                                                disabled={!access.editable}
+                                                title={access.editable ? 'Edit Own KhataBook' : access.lockReason}
+                                            />
+                                        )}
+                                        {canDelete && (
+                                            <ListCardButton
+                                                label="Delete"
+                                                variant="delete"
+                                                icon="bi-trash"
+                                                onClick={() => handleOpenDelete(kb)}
+                                                disabled={!access.deletable}
+                                                title={access.deletable ? 'Delete Own KhataBook' : access.lockReason}
+                                            />
+                                        )}
+                                    </>
+                                }
+                            />
+                        );
+                    })}
+                </ListContainer>
+            )}
+
+            {canOnboard && (
+                <ListAddButton
+                    label="Add KhataBook"
+                    onClick={() => navigate('/add-khatabook')}
+                    title="Create Your Own KhataBook"
+                />
+            )}
+
+            {/* View Details Modal */}
+            <FormModal
+                isOpen={Boolean(viewingKhataBook)}
+                onClose={() => setViewingKhataBook(null)}
+                width="md"
+                icon="bi-building"
+                title={viewingKhataBook?.organizationName || 'KhataBook Details'}
+                subtitle={`KHATA-${viewingKhataBook?.id ?? ''}${
+                    viewingKhataBook && getAccessState(viewingKhataBook).isOwnKhataBook
+                        ? ' • Own KhataBook'
+                        : ' • Primary Organization'
+                }`}
+            >
+                {viewingKhataBook && (() => {
+                    const access = getAccessState(viewingKhataBook);
+                    return (
+                        <div className="bs-detail-wrap">
+                            {!access.editable && (
+                                <FormAlert type="info">
+                                    <i className="bi bi-lock-fill me-1" />
+                                    {access.lockReason}
+                                </FormAlert>
+                            )}
+
+                            <div className="bs-detail-grid">
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Organization Name</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.organizationName || '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Contact Number</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.organizationContactNumber || '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Email</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.organizationEmail || '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Organization Type</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.organizationType || '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">PAN / VAT Number</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.panVatNumber || '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Branch</span>
+                                    <span className="bs-detail-value">{viewingKhataBook.branch || '—'}</span>
+                                </div>
+                                <div className="bs-detail-item bs-detail-full">
+                                    <span className="bs-detail-label">Address</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.organizationAddress || '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item bs-detail-full">
+                                    <span className="bs-detail-label">Notes</span>
+                                    <span className="bs-detail-value">{viewingKhataBook.notes || '—'}</span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Created At</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.createdAt ? formatDate(viewingKhataBook.createdAt) : '—'}
+                                    </span>
+                                </div>
+                                <div className="bs-detail-item">
+                                    <span className="bs-detail-label">Last Updated</span>
+                                    <span className="bs-detail-value">
+                                        {viewingKhataBook.updatedAt ? formatDate(viewingKhataBook.updatedAt) : '—'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="bs-detail-footer">
+                                <FormButton
+                                    variant="secondary"
+                                    onClick={() => setViewingKhataBook(null)}
+                                >
+                                    Close
+                                </FormButton>
+                                {!access.isCurrentSelected && canSwitch && (
+                                    <FormButton
+                                        variant="secondary"
+                                        icon="bi-arrow-left-right"
+                                        onClick={() => void handleSwitch(viewingKhataBook)}
+                                    >
+                                        Switch to KhataBook
+                                    </FormButton>
+                                )}
+                                {canEdit && access.editable && (
+                                    <FormButton
+                                        variant="primary"
+                                        icon="bi-pencil"
+                                        onClick={() => {
+                                            const target = viewingKhataBook;
+                                            setViewingKhataBook(null);
+                                            handleOpenEdit(target);
+                                        }}
+                                    >
+                                        Edit
+                                    </FormButton>
                                 )}
                             </div>
-                            <span className="business-summary-value">
-                                {formData.companyName || 'Business Profile'}
-                            </span>
-                            <span className="business-summary-count-sub">
-                                {formData.companyNumber || formData.companyEmail || 'Logo & Identity'}
-                            </span>
                         </div>
+                    );
+                })()}
+            </FormModal>
 
-                        <div
-                            className={`business-summary-box classification ${
-                                sectionFilter === 'business' ? 'active-filter' : ''
-                            }`}
-                            onClick={() =>
-                                setSectionFilter(sectionFilter === 'business' ? 'all' : 'business')
-                            }
-                            title="Filter Business Information"
-                        >
-                            <div className="business-summary-title-row">
-                                <span className="business-summary-title">Classification</span>
-                                {sectionFilter === 'business' && (
-                                    <span className="business-summary-active-pill">Active</span>
-                                )}
-                            </div>
-                            <span className="business-summary-value">{categoryLabel}</span>
-                            <span className="business-summary-count-sub">{typeLabel}</span>
-                        </div>
+            {/* Edit Own KhataBook Modal */}
+            <FormModal
+                isOpen={Boolean(editingKhataBook)}
+                onClose={() => !isSaving && setEditingKhataBook(null)}
+                closeOnBackdrop={!isSaving}
+                width="lg"
+                icon="bi-pencil-square"
+                title={`Edit Own KhataBook${editingKhataBook ? `: ${editingKhataBook.organizationName}` : ''}`}
+                subtitle="Update organization details for this Own KhataBook"
+            >
+                <form onSubmit={handleSaveEdit}>
+                    <FormAlert type="error" onDismiss={() => setModalError('')}>
+                        {modalError}
+                    </FormAlert>
 
-                        <div
-                            className={`business-summary-box compliance ${
-                                sectionFilter === 'financial' ? 'active-filter' : ''
-                            }`}
-                            onClick={() =>
-                                setSectionFilter(sectionFilter === 'financial' ? 'all' : 'financial')
-                            }
-                            title="Filter Financial & Compliance Settings"
-                        >
-                            <div className="business-summary-title-row">
-                                <span className="business-summary-title">Financial &amp; KYC</span>
-                                {sectionFilter === 'financial' && (
-                                    <span className="business-summary-active-pill">Active</span>
-                                )}
-                            </div>
-                            <span className="business-summary-value">
-                                {enabledComplianceCount} / 3 Enabled
-                            </span>
-                            <span className="business-summary-count-sub">Tax/VAT • Book A/C • KYC</span>
-                        </div>
-                    </div>
-
-                    {/* Unified Fluid Toolbar */}
-                    <div className="business-toolbar">
-                        <button
-                            type="button"
-                            className="business-toolbar-btn business-all-btn"
-                            onClick={() => {
-                                setSectionFilter('all');
-                                setSearchQuery('');
-                            }}
-                        >
-                            <i className="bi bi-building" />
-                            <span>Business Profile</span>
-                        </button>
-
-                        <div className="business-toolbar-search">
-                            <div className="business-toolbar-search-input-wrap">
-                                <i className="bi bi-search business-search-icon" />
+                    <FormSection title="Organization Details" icon="bi-building">
+                        <FormGrid>
+                            <FormField label="Organization Name" icon="bi-building" required>
                                 <input
                                     type="text"
-                                    placeholder="Search company info, logo, tax/VAT, KYC..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    name="organizationName"
+                                    value={editForm.organizationName}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="Business / Shop Name"
+                                    required
+                                    disabled={isSaving}
                                 />
-                                {searchQuery && (
-                                    <button
-                                        type="button"
-                                        className="clear-btn"
-                                        onClick={() => setSearchQuery('')}
-                                        aria-label="Clear search"
-                                    >
-                                        <i className="bi bi-x" />
-                                    </button>
-                                )}
-                            </div>
+                            </FormField>
 
-                            <div className="business-toolbar-search-selects-wrap">
-                                <i className="bi bi-funnel business-search-sort-icon" />
+                            <FormField label="Organization Contact Number" icon="bi-telephone">
+                                <input
+                                    type="text"
+                                    name="organizationContactNumber"
+                                    value={editForm.organizationContactNumber}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="Business Contact Number"
+                                    disabled={isSaving}
+                                />
+                            </FormField>
+
+                            <FormField label="Organization Email" icon="bi-envelope">
+                                <input
+                                    type="email"
+                                    name="organizationEmail"
+                                    value={editForm.organizationEmail}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="Business Email Address"
+                                    disabled={isSaving}
+                                />
+                            </FormField>
+
+                            <FormField label="PAN / VAT Number" icon="bi-card-text">
+                                <input
+                                    type="text"
+                                    name="panVatNumber"
+                                    value={editForm.panVatNumber}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="Enter PAN/VAT Number"
+                                    disabled={isSaving}
+                                />
+                            </FormField>
+
+                            <FormField label="Branch" icon="bi-diagram-3">
+                                <input
+                                    type="text"
+                                    name="branch"
+                                    value={editForm.branch}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="e.g. Kathmandu, Pokhara"
+                                    disabled={isSaving}
+                                />
+                            </FormField>
+
+                            <FormField label="Organization Type" icon="bi-briefcase">
                                 <select
-                                    value={sectionFilter}
-                                    onChange={(e) =>
-                                        setSectionFilter(e.target.value as BusinessSectionFilter)
-                                    }
-                                    title="Filter sections"
+                                    name="organizationType"
+                                    value={editForm.organizationType}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.select}
+                                    disabled={isSaving}
                                 >
-                                    <option value="all">All Sections</option>
-                                    <option value="profile">Brand &amp; Logo</option>
-                                    <option value="business">Business Info</option>
-                                    <option value="financial">Financial &amp; KYC</option>
+                                    <option value="">Select organization type</option>
+                                    {typeOptions.map((t) => (
+                                        <option key={t.value} value={t.value}>
+                                            {t.label}
+                                        </option>
+                                    ))}
                                 </select>
-                            </div>
-                        </div>
+                            </FormField>
 
-                        <button
-                            type="button"
-                            className="business-toolbar-btn business-refresh-btn"
-                            onClick={() => void fetchSelectedKhataBook()}
-                            disabled={isLoading}
-                            title="Reload business settings"
-                        >
-                            <i className={`bi bi-arrow-clockwise ${isLoading ? 'spin' : ''}`} />
-                            <span>Refresh</span>
-                        </button>
-
-                        <div className="business-toolbar-info">
-                            <div className="business-id-highlight">
-                                <i className="bi bi-hash" />
-                                <span>Book ID: {formData.id || '—'}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {isLoading ? (
-                        <div className="business-loading-state">
-                            <i className="bi bi-arrow-repeat spin me-2" />
-                            Loading business settings...
-                        </div>
-                    ) : !anySectionVisible ? (
-                        <div className="business-empty-state">
-                            No sections match &quot;{searchQuery}&quot;. Clear search to view all settings.
-                        </div>
-                    ) : (
-                        <form onSubmit={handleSubmit}>
-                            {/* Compact Brand Logo & Profile Strip Card */}
-                            {showProfileSection && (
-                                <div className="business-profile-card">
-                                    <div className="business-profile-left">
-                                        <div
-                                            className={`update-khata-book-image-placeholder ${
-                                                logoSrc ? 'has-image' : ''
-                                            }`}
-                                            onClick={() => fileInputRef.current?.click()}
-                                            title="Click to upload logo"
-                                        >
-                                            {logoSrc ? (
-                                                <img
-                                                    src={logoSrc}
-                                                    alt="Business Logo"
-                                                    className="update-khata-book-image"
-                                                />
-                                            ) : (
-                                                <i className="bi bi-building" />
-                                            )}
-                                        </div>
-
-                                        <div className="business-profile-details">
-                                            <div className="business-profile-title-row">
-                                                <span className="business-profile-name">
-                                                    {formData.companyName || 'Business Profile'}
-                                                </span>
-                                                {formData.id > 0 && (
-                                                    <span className="business-id-chip">#{formData.id}</span>
-                                                )}
-                                            </div>
-                                            <div className="business-profile-meta">
-                                                <i className="bi bi-envelope" />
-                                                <span>{formData.companyEmail || 'No email'}</span>
-                                                <span className="business-meta-sep">•</span>
-                                                <i className="bi bi-telephone" />
-                                                <span>{formData.companyNumber || 'No phone'}</span>
-                                            </div>
-                                            <div className="business-profile-meta">
-                                                <i className="bi bi-geo-alt" />
-                                                <span>{formData.companyAddress || 'No address specified'}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="business-profile-right">
-                                        <div className="business-metrics-group">
-                                            <div className="business-metric-box category">
-                                                <span className="business-metric-label">Category:</span>
-                                                <span className="business-metric-value">{categoryLabel}</span>
-                                            </div>
-                                            <div className="business-metric-box type">
-                                                <span className="business-metric-label">Type:</span>
-                                                <span className="business-metric-value">{typeLabel}</span>
-                                            </div>
-                                            <div className="business-metric-box logo-action">
-                                                <span className="business-metric-label">Brand Logo:</span>
-                                                <button
-                                                    type="button"
-                                                    className="business-inline-btn"
-                                                    onClick={() => fileInputRef.current?.click()}
-                                                >
-                                                    <i className="bi bi-camera" />
-                                                    <span>{logoSrc ? 'Change' : 'Upload'}</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <input
-                                        type="file"
-                                        ref={fileInputRef}
-                                        className="update-khata-book-hidden-file-input"
-                                        accept="image/*"
-                                        onChange={handleImageSelect}
-                                    />
-                                </div>
-                            )}
-
-                            {/* Business Info Section */}
-                            {showBusinessSection && (
-                                <div className="update-khata-book-section">
-                                    <div className="update-khata-book-section-header">
-                                        <h2 className="update-khata-book-section-title">
-                                            <i className="bi bi-building" />
-                                            Business Info
-                                        </h2>
-                                        <span className="update-khata-book-section-chip">
-                                            Contact &amp; Classification
-                                        </span>
-                                    </div>
-
-                                    <div className="update-khata-book-form-grid">
-                                        <div className="update-khata-book-form-group">
-                                            <label className="update-khata-book-label required">
-                                                Company Name
-                                            </label>
-                                            <input
-                                                type="text"
-                                                name="companyName"
-                                                value={formData.companyName}
-                                                onChange={handleInputChange}
-                                                className="update-khata-book-input"
-                                                placeholder="Enter company name"
-                                            />
-                                        </div>
-
-                                        <div className="update-khata-book-form-group">
-                                            <label className="update-khata-book-label">
-                                                Company Number
-                                            </label>
-                                            <input
-                                                type="tel"
-                                                name="companyNumber"
-                                                value={formData.companyNumber}
-                                                onChange={handleInputChange}
-                                                className="update-khata-book-input"
-                                                placeholder="e.g. 9800000000"
-                                            />
-                                        </div>
-
-                                        <div className="update-khata-book-form-group">
-                                            <label className="update-khata-book-label">
-                                                Company Address
-                                            </label>
-                                            <input
-                                                type="text"
-                                                name="companyAddress"
-                                                value={formData.companyAddress}
-                                                onChange={handleInputChange}
-                                                className="update-khata-book-input"
-                                                placeholder="Business address"
-                                            />
-                                        </div>
-
-                                        <div className="update-khata-book-form-group">
-                                            <label className="update-khata-book-label">
-                                                Company Email
-                                            </label>
-                                            <input
-                                                type="email"
-                                                name="companyEmail"
-                                                value={formData.companyEmail}
-                                                onChange={handleInputChange}
-                                                className="update-khata-book-input"
-                                                placeholder="business@example.com"
-                                            />
-                                        </div>
-
-                                        <div className="update-khata-book-form-group">
-                                            <label className="update-khata-book-label">
-                                                Business Category
-                                            </label>
-                                            <select
-                                                name="businessCategory"
-                                                value={formData.businessCategory}
-                                                onChange={handleInputChange}
-                                                className="update-khata-book-select"
-                                            >
-                                                <option value="0">Retail</option>
-                                                <option value="1">Wholesale</option>
-                                                <option value="2">Manufacturing</option>
-                                                <option value="3">Service</option>
-                                            </select>
-                                        </div>
-
-                                        <div className="update-khata-book-form-group">
-                                            <label className="update-khata-book-label">
-                                                Business Type
-                                            </label>
-                                            <select
-                                                name="businessType"
-                                                value={formData.businessType}
-                                                onChange={handleInputChange}
-                                                className="update-khata-book-select"
-                                            >
-                                                <option value="0">Sole Proprietorship</option>
-                                                <option value="1">Partnership</option>
-                                                <option value="2">Corporation</option>
-                                                <option value="3">LLC</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Financial Info Section */}
-                            {showFinancialSection && (
-                                <div className="update-khata-book-section">
-                                    <div className="update-khata-book-section-header">
-                                        <h2 className="update-khata-book-section-title">
-                                            <i className="bi bi-cash-stack" />
-                                            Financial &amp; Compliance Info
-                                        </h2>
-                                        <span className="update-khata-book-section-chip">
-                                            {enabledComplianceCount} Active
-                                        </span>
-                                    </div>
-
-                                    <div className="update-khata-book-checkbox-group">
-                                        <label
-                                            className={`update-khata-book-checkbox-label ${
-                                                formData.taxVat ? 'checked' : ''
-                                            }`}
-                                        >
-                                            <div className="checkbox-left">
-                                                <input
-                                                    type="checkbox"
-                                                    name="taxVat"
-                                                    checked={formData.taxVat}
-                                                    onChange={handleInputChange}
-                                                />
-                                                <i className="bi bi-receipt" />
-                                                <span>Tax/VAT Registration</span>
-                                            </div>
-                                            <span className="checkbox-status-badge">
-                                                {formData.taxVat ? 'ENABLED' : 'OFF'}
-                                            </span>
-                                        </label>
-
-                                        <label
-                                            className={`update-khata-book-checkbox-label ${
-                                                formData.bookAccount ? 'checked' : ''
-                                            }`}
-                                        >
-                                            <div className="checkbox-left">
-                                                <input
-                                                    type="checkbox"
-                                                    name="bookAccount"
-                                                    checked={formData.bookAccount}
-                                                    onChange={handleInputChange}
-                                                />
-                                                <i className="bi bi-journal-text" />
-                                                <span>Book A/C Accounting</span>
-                                            </div>
-                                            <span className="checkbox-status-badge">
-                                                {formData.bookAccount ? 'ENABLED' : 'OFF'}
-                                            </span>
-                                        </label>
-
-                                        <label
-                                            className={`update-khata-book-checkbox-label ${
-                                                formData.kyc ? 'checked' : ''
-                                            }`}
-                                        >
-                                            <div className="checkbox-left">
-                                                <input
-                                                    type="checkbox"
-                                                    name="kyc"
-                                                    checked={formData.kyc}
-                                                    onChange={handleInputChange}
-                                                />
-                                                <i className="bi bi-shield-check" />
-                                                <span>KYC Verification</span>
-                                            </div>
-                                            <span className="checkbox-status-badge">
-                                                {formData.kyc ? 'ENABLED' : 'OFF'}
-                                            </span>
-                                        </label>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Sticky Bottom-Right Save Button */}
-                            <button
-                                type="submit"
-                                className="update-khata-book-save-button"
-                                disabled={isSubmitting}
-                            >
-                                <i
-                                    className={`bi ${
-                                        isSubmitting ? 'bi-arrow-clockwise spin' : 'bi-check2-circle'
-                                    }`}
+                            <FormField label="Organization Address" icon="bi-geo-alt" required span="full">
+                                <input
+                                    type="text"
+                                    name="organizationAddress"
+                                    value={editForm.organizationAddress}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="Physical address"
+                                    required
+                                    disabled={isSaving}
                                 />
-                                <span>{isSubmitting ? 'Updating...' : 'Update Business'}</span>
-                            </button>
-                        </form>
-                    )}
-                </div>
-            </div>
-        </div>
+                            </FormField>
+
+                            <FormField label="Notes" icon="bi-journal-text" span="full">
+                                <input
+                                    type="text"
+                                    name="notes"
+                                    value={editForm.notes}
+                                    onChange={handleEditChange}
+                                    className={fieldClass.input}
+                                    placeholder="Optional remarks"
+                                    disabled={isSaving}
+                                />
+                            </FormField>
+                        </FormGrid>
+                    </FormSection>
+
+                    <FormActions
+                        onCancel={() => setEditingKhataBook(null)}
+                        saving={isSaving}
+                        submitLabel="Save Changes"
+                    />
+                </form>
+            </FormModal>
+
+            {/* Delete Confirmation Modal (Soft Delete to Recycle Bin) */}
+            {deletingKhataBook && (
+                <ConfirmationModal
+                    isOpen={Boolean(deletingKhataBook)}
+                    onClose={() => !isDeleting && setDeletingKhataBook(null)}
+                    onConfirm={() => void handleConfirmDelete()}
+                    title="Move Own KhataBook to Recycle Bin"
+                    message={`Are you sure you want to move "${deletingKhataBook.organizationName}" (KHATA-${deletingKhataBook.id}) to the Recycle Bin? You can restore it later from Settings → Recycle Bin.`}
+                    confirmText={isDeleting ? 'Moving...' : 'Yes, Move to Recycle Bin'}
+                    cancelText="No, Keep It"
+                    type="warning"
+                    verificationKey="khatabook"
+                    verificationLabel='Please enter "khatabook" to move this KhataBook to Recycle Bin:'
+                    verificationPlaceholder="Enter khatabook"
+                    confirmDisabled={isDeleting}
+                />
+            )}
+        </ListPageLayout>
     );
 };
 

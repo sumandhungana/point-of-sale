@@ -6,7 +6,8 @@
   display: block;
   min-height: 100vh;
   min-height: 100dvh;
-  background: #f4f6f9;
+  background: var(--app-bg-color, #f4f6f9);
+  color: var(--app-foreground-color, #212529);
   width: 100%;
   box-sizing: border-box;
   overflow-x: clip;
@@ -86,7 +87,7 @@
 
 .app-setting-summary-container {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 1rem;
   width: 100%;
   margin-bottom: 1.15rem;
@@ -125,6 +126,10 @@
 
 .app-setting-summary-box.regional {
   background: linear-gradient(135deg, #6366f1, #4f46e5);
+}
+
+.app-setting-summary-box.notifications {
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
 }
 
 .app-setting-summary-box.active-filter {
@@ -752,6 +757,340 @@
 }
 
 /* ==========================================================================
+   Notification & Sound Settings Section
+   ========================================================================== */
+
+.app-setting-sound-top-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.app-setting-sound-toggle-card,
+.app-setting-sound-volume-card {
+  padding: 0.9rem 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.app-setting-sound-toggle-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.app-setting-sound-toggle-card:hover,
+.app-setting-sound-volume-card:hover {
+  border-color: #cbd5e1;
+  background: #ffffff;
+}
+
+.app-setting-sound-toggle-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-setting-sound-toggle-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.app-setting-sound-toggle-title i {
+  font-size: 1rem;
+}
+
+.app-setting-sound-toggle-desc {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
+.app-setting-sound-switch {
+  position: relative;
+  width: 70px;
+  height: 32px;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 9px;
+  flex-shrink: 0;
+  transition: background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.app-setting-sound-switch.is-on {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #ffffff;
+  justify-content: flex-start;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28);
+}
+
+.app-setting-sound-switch.is-off {
+  background: #cbd5e1;
+  color: #334155;
+  justify-content: flex-end;
+}
+
+.app-setting-sound-switch .switch-knob {
+  position: absolute;
+  top: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  transition: left 0.22s ease;
+}
+
+.app-setting-sound-switch.is-on .switch-knob {
+  left: calc(100% - 29px);
+}
+
+.app-setting-sound-switch.is-off .switch-knob {
+  left: 3px;
+}
+
+.app-setting-sound-switch .switch-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  position: relative;
+  z-index: 1;
+}
+
+.app-setting-sound-volume-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.app-setting-sound-volume-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.app-setting-sound-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.app-setting-volume-slider {
+  width: 100%;
+  accent-color: #2563eb;
+  cursor: pointer;
+  height: 6px;
+}
+
+.app-setting-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0.4rem 0.76rem;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #1e40af;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.app-setting-upload-btn:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+
+.app-setting-upload-btn.is-active-custom {
+  background: #16a34a;
+  color: #ffffff;
+  border-color: #15803d;
+}
+
+.app-setting-remove-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0.4rem 0.76rem;
+  font-size: 0.77rem;
+  font-weight: 600;
+  color: #dc2626;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.app-setting-remove-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
+.app-setting-sound-presets-wrap {
+  margin-bottom: 1rem;
+}
+
+.app-setting-sound-presets-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+}
+
+.app-setting-sound-presets-label i {
+  color: #2563eb;
+}
+
+.app-setting-sound-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 0.65rem;
+}
+
+.app-setting-sound-preset-card {
+  padding: 0.75rem 0.85rem;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  outline: none;
+}
+
+.app-setting-sound-preset-card:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+  transform: translateY(-1px);
+}
+
+.app-setting-sound-preset-card:focus-visible {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.app-setting-sound-preset-card.selected {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.preset-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.preset-name {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.preset-play-pill {
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-size: 1.15rem;
+  padding: 0;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.preset-play-pill:hover {
+  transform: scale(1.14);
+  color: #1d4ed8;
+}
+
+.preset-desc {
+  font-size: 0.73rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.app-setting-sound-generator-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  flex-wrap: wrap;
+}
+
+.app-setting-sound-generator-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 220px;
+  flex: 1;
+}
+
+.app-setting-sound-generator-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.app-setting-generate-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.44rem 0.9rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: linear-gradient(135deg, #7c3aed, #4f46e5);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.25);
+  transition: all 0.2s ease;
+}
+
+.app-setting-generate-sound-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(124, 58, 237, 0.35);
+}
+
+.app-setting-generate-sound-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 
@@ -777,10 +1116,6 @@
     gap: 0.75rem;
   }
 
-  .app-setting-summary-box:last-child {
-    grid-column: 1 / -1;
-  }
-
   .app-setting-preview-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -795,10 +1130,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
     margin-bottom: 0.65rem;
-  }
-
-  .app-setting-summary-box:last-child {
-    grid-column: 1 / -1;
   }
 
   .app-setting-toolbar {
@@ -865,6 +1196,15 @@
 @media (max-width: 480px) {
   .app-setting-container {
     padding: 70px 8px 85px 8px;
+  }
+
+  .app-setting-summary-container {
+    grid-template-columns: 1fr;
+  }
+
+  .app-setting-sound-toggle-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
   .app-setting-section {

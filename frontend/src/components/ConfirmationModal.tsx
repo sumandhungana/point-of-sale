@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface ConfirmationModalProps {
   isOpen: boolean;
@@ -9,6 +9,10 @@ interface ConfirmationModalProps {
   confirmText?: string;
   cancelText?: string;
   type?: 'danger' | 'warning' | 'info';
+  verificationKey?: string;
+  verificationLabel?: string;
+  verificationPlaceholder?: string;
+  confirmDisabled?: boolean;
 }
 
 const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
@@ -19,9 +23,25 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   message,
   confirmText = 'Yes, Delete',
   cancelText = 'No, Keep it',
-  type = 'danger'
+  type = 'danger',
+  verificationKey,
+  verificationLabel,
+  verificationPlaceholder,
+  confirmDisabled = false,
 }) => {
+  const [typedKey, setTypedKey] = useState('');
+
+  useEffect(() => {
+    if (isOpen) {
+      setTypedKey('');
+    }
+  }, [isOpen, verificationKey]);
+
   if (!isOpen) return null;
+
+  const expectedKey = verificationKey ? verificationKey.trim() : '';
+  const isVerified = !expectedKey || typedKey.trim().toLowerCase() === expectedKey.toLowerCase();
+  const isConfirmDisabled = confirmDisabled || !isVerified;
 
   const getIcon = () => {
     switch (type) {
@@ -49,6 +69,11 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     }
   };
 
+  const handleConfirmClick = () => {
+    if (isConfirmDisabled) return;
+    onConfirm();
+  };
+
   return (
     <div className="confirm-modal-backdrop" role="dialog" aria-modal="true" aria-label="Confirm action">
       <div className="confirm-modal">
@@ -57,13 +82,48 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           {title}
         </div>
         <div className="confirm-modal-body">
-          {message}
+          <p className="confirm-modal-message">{message}</p>
+
+          {expectedKey && (
+            <div className="confirm-verification-box">
+              <label className="confirm-verification-label" htmlFor="confirm-verification-input">
+                {verificationLabel || (
+                  <>
+                    Please enter <code>{expectedKey}</code> to confirm:
+                  </>
+                )}
+              </label>
+              <input
+                id="confirm-verification-input"
+                type="text"
+                className={`confirm-verification-input ${
+                  typedKey ? (isVerified ? 'is-valid' : 'is-mismatch') : ''
+                }`}
+                value={typedKey}
+                onChange={(e) => setTypedKey(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !isConfirmDisabled) {
+                    e.preventDefault();
+                    handleConfirmClick();
+                  }
+                }}
+                placeholder={verificationPlaceholder || `Enter "${expectedKey}"`}
+                autoFocus
+                autoComplete="off"
+              />
+            </div>
+          )}
         </div>
         <div className="confirm-modal-actions">
-          <button className="confirm-btn cancel" onClick={onClose}>
+          <button type="button" className="confirm-btn cancel" onClick={onClose}>
             {cancelText}
           </button>
-          <button className={`confirm-btn ${type}`} onClick={onConfirm}>
+          <button
+            type="button"
+            className={`confirm-btn ${type}`}
+            onClick={handleConfirmClick}
+            disabled={isConfirmDisabled}
+          >
             {confirmText}
           </button>
         </div>
@@ -72,4 +132,4 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   );
 };
 
-export default ConfirmationModal; 
+export default ConfirmationModal;

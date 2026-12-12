@@ -151,6 +151,25 @@ export class ApiService {
             }));
     }
 
+    async patch<T>(endpoint: string, body: any, options: ApiOptions = {}): Promise<ApiResponse<T>> {
+        const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+        return this.request<T>(endpoint, {
+            ...options,
+            method: 'PATCH',
+            body: isFormData ? body : JSON.stringify(body)
+        })
+            .then((resp) => ({
+                success: true,
+                response: resp,
+                failure: false
+            }))
+            .catch((error: any) => ({
+                success: false,
+                failure: true,
+                error: `Network Error: ${error?.message || String(error)}`
+            }));
+    }
+
     async delete<T>(endpoint: string, options: ApiOptions = {}): Promise<ApiResponse<T>> {
         return this.request<T>(endpoint, {
             ...options,

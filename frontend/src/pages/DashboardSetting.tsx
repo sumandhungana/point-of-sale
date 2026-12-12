@@ -20,9 +20,7 @@ import { getDashboardPaymentTotals } from '@/services/paymentService';
 import { fetchStaff } from '@/features/services/staffService';
 import { getAllSalesBill, GetAllSalesBillResponse } from '@/features/services/salesBillService';
 import { fetchPurchases, GetAllPurchaseBillResponse } from '@/features/services/purchaseBillService';
-import { fetchExpenses } from '@/services/expensesListService';
-import { fetchIncomes } from '@/services/incomeService';
-import { fetchCashbooks } from '@/services/cashbookService';
+import { fetchFinanceEntries } from '@/features/services/financeService';
 import { getProduct, Item } from '@/features/services/productService';
 import { getAllOrganization } from '@/features/services/organizationService';
 import { fetchRoles } from '@/features/services/permissionService';
@@ -109,9 +107,9 @@ export const DashboardSetting: React.FC = () => {
           fetchStaff(),
           getAllSalesBill(),
           fetchPurchases(),
-          fetchExpenses(),
-          fetchIncomes(),
-          fetchCashbooks(),
+          fetchFinanceEntries('expense'),
+          fetchFinanceEntries('income'),
+          fetchFinanceEntries('cashbook'),
           getProduct(),
           fetchUsers(),
           getAllOrganization(),

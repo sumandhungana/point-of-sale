@@ -171,6 +171,25 @@
   padding: 4px;
 }
 
+.notif-sound-btn {
+  font-size: 0.92rem;
+  padding: 4px 6px;
+}
+
+.notif-sound-btn.sound-on {
+  color: #2563eb;
+  background: #eff6ff;
+}
+
+.notif-sound-btn.sound-on:hover {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.notif-sound-btn.sound-off {
+  color: #94a3b8;
+}
+
 /* Member-Wise Notification Selector Bar */
 .notif-member-filter-wrap {
   padding: 7px 12px;

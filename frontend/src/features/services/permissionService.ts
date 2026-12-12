@@ -1,6 +1,4 @@
-
 import { apiService } from "@/infrastructure/utils/ApiService";
-import {toast} from "react-toastify";
 
 function getAuthHeaders(): Record<string, string> {
   const token = localStorage.getItem('authToken');
@@ -9,13 +7,19 @@ function getAuthHeaders(): Record<string, string> {
 
 export interface PermissionGroup {
   module: string;
+  moduleDisplayName?: string;
   permissions: string[];
+  permissionDisplayNames?: Record<string, string>;
 }
 
 export interface RolePermission {
   module: string;
+  moduleDisplayName?: string;
   permissions: string[];
+  permissionDisplayNames?: Record<string, string>;
 }
+
+export type RoleStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface Role {
   id: number;
@@ -23,13 +27,33 @@ export interface Role {
   description: string;
   status: string;
   roleOrder?: number;
+  createdAt?: string;
+  updatedAt?: string;
   permissions: RolePermission[];
+  /** Users currently assigned to this role. */
+  userCount?: number;
+  /** Whether the current user may edit, delete or (de)activate this role. */
+  editable?: boolean;
+  /** Why the role is read-only, when editable is false. */
+  lockReason?: string | null;
 }
 
 export interface AddRoleRequest {
   name: string;
   description: string;
   permissions: RolePermission[];
+}
+
+export interface UpdateRoleRequest {
+  id: number;
+  name: string;
+  description: string;
+  permissions: RolePermission[];
+}
+
+export interface RoleMutationResult {
+  id: number;
+  message: string;
 }
 
 interface RestResponse<T> {
@@ -39,7 +63,15 @@ interface RestResponse<T> {
   error?: string;
 }
 
-// Fetch available permission modules and actions for checkboxes
+/** Returns data on success; otherwise throws with the backend's own message. */
+function unwrap<T>(res: { error?: string; response?: RestResponse<T> }, fallback: string): T {
+  if (res?.error || res?.response?.code !== 0 || res?.response?.message !== 'SUCCESS') {
+    throw new Error(res?.response?.message || res?.error || fallback);
+  }
+  return res.response.data;
+}
+
+// Permissions the current user may grant (all of them for Super Admin, otherwise their own)
 export async function fetchAvailablePermissions(): Promise<PermissionGroup[]> {
   const res = await apiService.get<RestResponse<PermissionGroup[]>>(
       'api/v1/permission/list',
@@ -57,52 +89,37 @@ export async function fetchRoles(): Promise<Role[]> {
   return res?.response?.data || [];
 }
 
-// Submit custom role with selected permissions
-export async function addRole(payload: AddRoleRequest): Promise<RestResponse<{
-    id: number;
-    message: string
-}> | undefined> {
-  const res = await apiService.post<RestResponse<{ id: number; message: string }>>(
+export async function addRole(payload: AddRoleRequest): Promise<RoleMutationResult> {
+  const res = await apiService.post<RestResponse<RoleMutationResult>>(
       'api/v1/role/add',
       payload,
       { headers: getAuthHeaders() }
   );
-  if(res?.response?.code != 0 || res?.response?.message != 'SUCCESS') {
-    toast("Role Cannot Added");
-    throw new Error("Role Cannot Added");
-  }
-  return res?.response;
-}
-export interface UpdateRoleRequest {
-  id: number;
-  name: string;
-  description: string;
-  permissions: RolePermission[];
+  return unwrap(res, 'Role could not be added');
 }
 
-export async function updateRole(payload: UpdateRoleRequest): Promise<RestResponse<{
-  id: number;
-  message: string
-}> | undefined> {
-  const res = await apiService.put<RestResponse<{ id: number; message: string }>>(
+export async function updateRole(payload: UpdateRoleRequest): Promise<RoleMutationResult> {
+  const res = await apiService.put<RestResponse<RoleMutationResult>>(
       `api/v1/role/${payload.id}`,
       payload,
       { headers: getAuthHeaders() }
   );
-  if(res?.response?.code != 0 || res?.response?.message != 'SUCCESS') {
-    toast("Role Cannot Updated");
-    throw new Error("Role Cannot Updated");
-  }
-  return res?.response;
+  return unwrap(res, 'Role could not be updated');
 }
 
-export async function deleteRole(roleId: number): Promise<void> {
-  const res = await apiService.delete<RestResponse<void>>(
+export async function updateRoleStatus(roleId: number, status: RoleStatus): Promise<RoleMutationResult> {
+  const res = await apiService.put<RestResponse<RoleMutationResult>>(
+      `api/v1/role/${roleId}/status`,
+      { status },
+      { headers: getAuthHeaders() }
+  );
+  return unwrap(res, 'Role status could not be changed');
+}
+
+export async function deleteRole(roleId: number): Promise<RoleMutationResult> {
+  const res = await apiService.delete<RestResponse<RoleMutationResult>>(
       `api/v1/role/${roleId}`,
       { headers: getAuthHeaders() }
   );
-  if(res?.response?.code != 0 || res?.response?.message != 'SUCCESS') {
-    toast("Role Cannot Deleted");
-    throw new Error("Role Cannot Deleted");
-  }
+  return unwrap(res, 'Role could not be deleted');
 }

@@ -35,6 +35,25 @@ interface AppSettingsProviderProps {
   children: ReactNode;
 }
 
+const isDarkHexColor = (hex?: string | null): boolean => {
+  if (!hex) return false;
+  const cleaned = hex.trim().replace('#', '');
+  const full =
+    cleaned.length === 3
+      ? cleaned
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : cleaned;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  // Relative sRGB luminance check
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.45;
+};
+
 export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(defaultAppSettings);
   const [loading, setLoading] = useState(true);
@@ -69,8 +88,11 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({ childr
     root.style.setProperty('--top-menu-bg-color', settings.topMenuBgColor || '#ffffff');
     root.style.setProperty('--top-menu-font-color', settings.topMenuFontColor || '#000000');
     root.style.setProperty('--top-menu-logo-color', settings.topMenuLogoColor || 'default');
-    root.style.setProperty('--app-bg-color', settings.appBgColor || '#f8f9fa');
-    root.style.setProperty('--app-foreground-color', settings.appForegroundColor || '#212529');
+    const appBg = settings.appBgColor || '#f8f9fa';
+    const appFg = settings.appForegroundColor || '#212529';
+    root.style.setProperty('--app-bg-color', appBg);
+    root.style.setProperty('--app-foreground-color', appFg);
+    root.style.setProperty('--app-surface-fg', isDarkHexColor(appBg) ? '#1e293b' : appFg);
     root.style.setProperty('--app-currency', `"${settings.currency || 'रु'}"`);
 
     // Update document language attribute

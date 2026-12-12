@@ -12,4 +12,8 @@ public interface UserInfoRepository extends ReactiveStreamsCrudRepository<UserIn
     Mono<UserInfoEntity> findByUserId(String userId);
     @Query("UPDATE user_info SET permission = :permission WHERE role = :role")
     Mono<Long> updatePermissionByRole(String role, String permission);
+
+    // Number of users assigned to a role (user_info.role stores the role id as text)
+    @Query("SELECT COUNT(*) FROM user_info WHERE role = :role")
+    Mono<Long> countByRole(String role);
 }

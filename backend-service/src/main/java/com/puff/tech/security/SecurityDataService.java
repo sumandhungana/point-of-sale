@@ -3,6 +3,7 @@ package com.puff.tech.security;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.puff.tech.onboarding.repository.UserMemberRepository;
+import com.puff.tech.usermanagement.enums.Permission;
 import com.puff.tech.usermanagement.repository.UserPermissionEntity;
 import com.puff.tech.usermanagement.repository.UserPermissionRepository;
 import com.puff.tech.usermanagement.repository.UserRoleRepository;
@@ -24,6 +25,10 @@ private final UserRoleRepository userRoleRepository;
     private static final int ADMIN_ROLE = 2; // Any role name that is created by Super Admin is considered as Admin Role
     private static final int USER_ROLE = 3; // Any role that is created by Admin is User Role (Name Can be anything)
     private final UserMemberRepository userMemberRepository;
+    /** Super Admin (role order 1) always holds every permission, including ones added after its role was seeded. */
+    private static final Set<String> ALL_PERMISSIONS = Arrays.stream(Permission.values())
+            .map(Permission::getValue)
+            .collect(Collectors.toUnmodifiableSet());
 
     @Inject
     public SecurityDataService(UserRoleRepository userRoleRepository, UserPermissionRepository userPermissionRepository, UserMemberRepository userMemberRepository) {
@@ -56,7 +61,9 @@ private final UserRoleRepository userRoleRepository;
                     // 2. Standard role path (Super Admin or Standard User)
                     Mono<RolePermissionDetails> standardRolePath = Mono.just(roleOrder)
                             .filter(order -> order == SUPER_ADMIN_ROLE_ORDER || order == USER_ROLE)
-                            .map(order -> details);
+                            .map(order -> order == SUPER_ADMIN_ROLE_ORDER
+                                    ? new RolePermissionDetails(details.roleName(), ALL_PERMISSIONS, details.enabled())
+                                    : details);
 
                     // Chain paths using switchIfEmpty
                     return adminPath.switchIfEmpty(standardRolePath);
@@ -70,6 +77,11 @@ private final UserRoleRepository userRoleRepository;
                 .map(tuple -> {
                     RolePermissionDetails details = tuple.getT1();
                     Set<String> permissions = tuple.getT2();
+                    if (details.permissions() != null && !details.permissions().isEmpty()) {
+                        Set<String> merged = new HashSet<>(permissions);
+                        merged.addAll(details.permissions());
+                        permissions = merged;
+                    }
 
                     return new RolePermissionDetails(
                             details.roleName(),

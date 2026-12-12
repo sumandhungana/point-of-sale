@@ -46,6 +46,8 @@ r2dbc:
         - com.puff.tech.setting.repository
         - com.puff.tech.usermanagement.repository
         - com.puff.tech.depositmanagement.repository
+        - com.puff.tech.financemanagement.repository
+        - com.puff.tech.recyclebin.repository
       db-type: postgres
       username: postgres
       password: root

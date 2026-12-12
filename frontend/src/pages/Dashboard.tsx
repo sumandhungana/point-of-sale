@@ -8,9 +8,8 @@ import { getDashboardPaymentTotals } from '@/services/paymentService';
 import { fetchStaff } from '@/features/services/staffService';
 import { getAllSalesBill, GetAllSalesBillResponse } from '@/features/services/salesBillService';
 import { fetchPurchases, GetAllPurchaseBillResponse } from '@/features/services/purchaseBillService';
-import { fetchExpenses } from '@/services/expensesListService';
-import { fetchIncomes } from '@/services/incomeService';
-import { fetchCashbooks } from '@/services/cashbookService';
+import { fetchFinanceEntries, FinanceEntry } from '@/features/services/financeService';
+import { FinanceDashboardSummary } from '@/features/finance/components/FinanceDashboardSummary';
 import { getProduct, Item } from '@/features/services/productService';
 import { getAllOrganization } from '@/features/services/organizationService';
 import { fetchRoles } from '@/features/services/permissionService';
@@ -103,9 +102,12 @@ const Dashboard: React.FC = () => {
   const [totalStaff, setTotalStaff] = useState<number>(0);
   const [totalSales, setTotalSales] = useState<number>(0);
   const [totalPurchase, setTotalPurchase] = useState<number>(0);
-  const [totalExpenses, setTotalExpenses] = useState<number>(0);
-  const [totalIncome, setTotalIncome] = useState<number>(0);
+  const [, setTotalExpenses] = useState<number>(0);
+  const [, setTotalIncome] = useState<number>(0);
   const [totalCashbook, setTotalCashbook] = useState<number>(0);
+  const [incomeEntries, setIncomeEntries] = useState<FinanceEntry[]>([]);
+  const [expenseEntries, setExpenseEntries] = useState<FinanceEntry[]>([]);
+  const [cashbookEntries, setCashbookEntries] = useState<FinanceEntry[]>([]);
   const [totalItem, setTotalItem] = useState<number>(0);
   const [totalDue, setTotalDue] = useState<number>(0);
   const [totalPaid, setTotalPaid] = useState<number>(0);
@@ -133,9 +135,9 @@ const Dashboard: React.FC = () => {
       const canAccessStaff = isSuperAdmin || hasModule('staffManagement') || hasModule('staffAttendance') || hasPermission('staffManagement:list') || hasPermission('staffManagement:all');
       const canAccessSales = isSuperAdmin || hasModule('salesBill') || hasPermission('salesBill:all') || hasPermission('salesBill:generate') || hasPermission('salesBill:list');
       const canAccessPurchases = isSuperAdmin || hasModule('purchaseBill') || hasPermission('purchaseBill:all') || hasPermission('purchaseBill:generate') || hasPermission('purchaseBill:list');
-      const canAccessExpenses = isSuperAdmin || hasModule('expense') || hasModule('expenses');
-      const canAccessIncomes = isSuperAdmin || hasModule('income') || hasModule('incomes');
-      const canAccessCashbook = isSuperAdmin || hasModule('cashbook') || hasModule('ownKhataBook') || hasPermission('ownKhataBook:view');
+      const canAccessExpenses = isSuperAdmin || hasPermission('expense:list');
+      const canAccessIncomes = isSuperAdmin || hasPermission('income:list');
+      const canAccessCashbook = isSuperAdmin || hasPermission('cashbook:list');
       const canAccessProducts = isSuperAdmin || hasModule('product') || hasModule('inventory') || hasPermission('product:all') || hasPermission('product:single');
       const canAccessUsers = isSuperAdmin || hasModule('user') || hasPermission('user:list') || hasPermission('user:all');
       const canAccessOrgs = isSuperAdmin || hasModule('organization') || hasPermission('organization:list') || hasPermission('organization:all');
@@ -161,9 +163,9 @@ const Dashboard: React.FC = () => {
         canAccessStaff ? fetchStaff() : Promise.resolve([]),
         canAccessSales ? getAllSalesBill() : Promise.resolve([]),
         canAccessPurchases ? fetchPurchases() : Promise.resolve([]),
-        canAccessExpenses ? fetchExpenses() : Promise.resolve([]),
-        canAccessIncomes ? fetchIncomes() : Promise.resolve([]),
-        canAccessCashbook ? fetchCashbooks() : Promise.resolve([]),
+        canAccessExpenses ? fetchFinanceEntries('expense') : Promise.resolve([]),
+        canAccessIncomes ? fetchFinanceEntries('income') : Promise.resolve([]),
+        canAccessCashbook ? fetchFinanceEntries('cashbook') : Promise.resolve([]),
         canAccessProducts ? getProduct() : Promise.resolve([]),
         canAccessUsers ? fetchUsers() : Promise.resolve([]),
         canAccessOrgs ? getAllOrganization() : Promise.resolve([]),
@@ -201,21 +203,15 @@ const Dashboard: React.FC = () => {
         setPurchases([]);
         setTotalPurchase(0);
       }
-      if (expensesData.status === 'fulfilled') {
-        setTotalExpenses(Array.isArray(expensesData.value) ? expensesData.value.length : 0);
-      } else {
-        setTotalExpenses(0);
-      }
-      if (incomesData.status === 'fulfilled') {
-        setTotalIncome(Array.isArray(incomesData.value) ? incomesData.value.length : 0);
-      } else {
-        setTotalIncome(0);
-      }
-      if (cashbooksData.status === 'fulfilled') {
-        setTotalCashbook(Array.isArray(cashbooksData.value) ? cashbooksData.value.length : 0);
-      } else {
-        setTotalCashbook(0);
-      }
+      const expenseList = expensesData.status === 'fulfilled' && Array.isArray(expensesData.value) ? expensesData.value : [];
+      setExpenseEntries(expenseList);
+      setTotalExpenses(expenseList.length);
+      const incomeList = incomesData.status === 'fulfilled' && Array.isArray(incomesData.value) ? incomesData.value : [];
+      setIncomeEntries(incomeList);
+      setTotalIncome(incomeList.length);
+      const cashbookList = cashbooksData.status === 'fulfilled' && Array.isArray(cashbooksData.value) ? cashbooksData.value : [];
+      setCashbookEntries(cashbookList);
+      setTotalCashbook(cashbookList.length);
       if (itemsData.status === 'fulfilled') {
         const pData = itemsData.value;
         const itemList: Item[] = Array.isArray(pData) ? pData : (pData?.items || []);
@@ -268,6 +264,10 @@ const Dashboard: React.FC = () => {
       void fetchData();
     }
   }, [authLoading, user]);
+
+  const showIncomeSummary = isSuperAdmin || hasPermission('income:list');
+  const showExpenseSummary = isSuperAdmin || hasPermission('expense:list');
+  const showCashbookSummary = isSuperAdmin || hasPermission('cashbook:list');
 
   const formatCount = (count: number): string => {
     const safe = Number.isFinite(count) ? Math.trunc(count) : 0;
@@ -483,9 +483,9 @@ const Dashboard: React.FC = () => {
       case 'total_purchase':
         return formatCount(totalPurchase);
       case 'total_expenses':
-        return formatCount(totalExpenses);
+        return formatCurrency(expenseEntries.reduce((a, e) => a + (Number(e.amount) || 0), 0));
       case 'total_income':
-        return formatCount(totalIncome);
+        return formatCurrency(incomeEntries.reduce((a, e) => a + (Number(e.amount) || 0), 0));
       case 'total_cashbook':
         return formatCount(totalCashbook);
       case 'total_item':
@@ -595,6 +595,17 @@ const Dashboard: React.FC = () => {
                 </div>
               ) : null}
             </div>
+
+        {/* Income & Expense summary (shown to anyone who can list income or expenses) */}
+        {(showIncomeSummary || showExpenseSummary) && (
+          <FinanceDashboardSummary
+            incomes={showIncomeSummary ? incomeEntries : []}
+            expenses={showExpenseSummary ? expenseEntries : []}
+            cashbook={showCashbookSummary ? cashbookEntries : null}
+            showIncome={showIncomeSummary}
+            showExpense={showExpenseSummary}
+          />
+        )}
 
         {/* Section 2: 3 Dedicated Charts (Supplier Payment, Customer Payment, Inventory) */}
         {configLoaded &&

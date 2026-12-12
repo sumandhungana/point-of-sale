@@ -10,7 +10,9 @@ interface ViewRoleModalProps {
         description?: string;
         permissions?: Array<{
             module: string;
+            moduleDisplayName?: string;
             permissions: string[];
+            permissionDisplayNames?: Record<string, string>;
         }>;
     } | null;
 }
@@ -75,7 +77,7 @@ const ViewRoleModal: React.FC<ViewRoleModalProps> = ({ isOpen, onClose, role }) 
                             role.permissions.map((group, index) => (
                                 <div key={index} className="view-module-card">
                                     <div className="view-module-header">
-                                        <span className="view-module-name">{group.module}</span>
+                                        <span className="view-module-name">{group.moduleDisplayName || group.module} Module</span>
                                         <span className="view-module-count">
                                             {group.permissions?.length || 0} active
                                         </span>
@@ -84,7 +86,7 @@ const ViewRoleModal: React.FC<ViewRoleModalProps> = ({ isOpen, onClose, role }) 
                                         {group.permissions?.map((perm, pIdx) => (
                                             <span key={pIdx} className="permission-pill-tag">
                                                 <span className="pill-dot"></span>
-                                                {perm}
+                                                {group.permissionDisplayNames?.[perm] || perm}
                                             </span>
                                         ))}
                                     </div>

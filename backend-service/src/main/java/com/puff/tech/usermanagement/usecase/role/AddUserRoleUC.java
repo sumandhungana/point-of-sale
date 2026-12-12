@@ -7,8 +7,10 @@ import com.puff.tech.usermanagement.repository.UserPermissionEntity;
 import com.puff.tech.usermanagement.repository.UserPermissionRepository;
 import com.puff.tech.usermanagement.repository.UserRoleEntity;
 import com.puff.tech.usermanagement.repository.UserRoleRepository;
+import com.puff.tech.usermanagement.service.RoleAccessService;
 import com.puff.tech.usermanagement.usecase.role.payload.AddUserRoleUCRequest;
 import com.puff.tech.usermanagement.usecase.role.payload.AddUserRoleUCResponse;
+import io.micronaut.transaction.annotation.Transactional;
 import jakarta.inject.Singleton;
 import reactor.core.publisher.Mono;
 
@@ -19,39 +21,45 @@ public class AddUserRoleUC implements MonoUC<AddUserRoleUCRequest, AddUserRoleUC
 
     private final UserRoleRepository roleRepository;
     private final UserPermissionRepository permissionRepository;
+    private final RoleAccessService roleAccessService;
 
     public AddUserRoleUC(UserRoleRepository roleRepository,
-                         UserPermissionRepository permissionRepository) {
+                         UserPermissionRepository permissionRepository,
+                         RoleAccessService roleAccessService) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
+        this.roleAccessService = roleAccessService;
     }
 
     @Override
+    @Transactional
     public Mono<AddUserRoleUCResponse> execute(AddUserRoleUCRequest request, UseCaseContext context) {
-        Long memberId = context.securityContext().memberId();
-        String firstRole = context.securityContext().roles().getFirst();
+        String name = request.name() == null ? "" : request.name().trim();
+        if (name.isEmpty()) {
+            return Mono.error(new IllegalArgumentException("Role name is required"));
+        }
 
-        return Mono.fromCallable(() -> firstRole)
-                .flatMap(roleRepository::findByName)
-                .flatMap(roleEntity -> calculateNextRoleOrder(roleEntity.getRoleOrder()))
-                .map(newRoleOrder -> buildUserRoleEntity(request, memberId, newRoleOrder))
-                .flatMap(roleRepository::save)
-                .flatMap(savedRole -> savePermissions(savedRole, request.permissions()))
+        return roleAccessService.resolveActorRole(context)
+                .flatMap(actor -> {
+                    Long memberId = context.securityContext().memberId();
+                    // New roles always sit one level below the creator.
+                    int newRoleOrder = roleAccessService.order(actor) + 1;
+                    List<AddUserRoleUCRequest.PermissionRequest> permissions = roleAccessService.normalizeGrantable(
+                            request.permissions(), actor, context.securityContext().permissions());
+
+                    return roleAccessService.ensureNameAvailable(name, memberId, null)
+                            .then(Mono.defer(() -> roleRepository.save(
+                                    buildUserRoleEntity(name, request.description(), memberId, newRoleOrder))))
+                            .flatMap(savedRole -> savePermissions(savedRole, permissions));
+                })
                 .map(savedRole -> AddUserRoleUCResponse.success(savedRole.getId()));
     }
 
-    private Mono<Integer> calculateNextRoleOrder(Integer currentRoleOrder) {
-        return Mono.justOrEmpty(currentRoleOrder)
-                .filter(order -> order >= 1)
-                .map(order -> order + 1)
-                .switchIfEmpty(Mono.error(new IllegalArgumentException("Invalid or missing parent role order")));
-    }
-
-    private UserRoleEntity buildUserRoleEntity(AddUserRoleUCRequest request, Long memberId, int roleOrder) {
+    private UserRoleEntity buildUserRoleEntity(String name, String description, Long memberId, int roleOrder) {
         return UserRoleEntity.builder()
                 .memberId(memberId)
-                .name(request.name())
-                .description(request.description())
+                .name(name)
+                .description(description == null ? null : description.trim())
                 .status(Status.ACTIVE.name())
                 .roleOrder(roleOrder)
                 .build();

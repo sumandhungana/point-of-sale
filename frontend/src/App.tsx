@@ -46,18 +46,15 @@ import { AddUser } from './pages/AddUser';
 import { RentalItem } from './features/rental/pages/RentalItem';
 import { AddRentalItem } from './features/rental/pages/AddRentalItem';
 import { RentalStatement } from './features/rental/pages/RentalStatement';
+import { RentalListReportPdf } from './features/rental/pages/RentalListReportPdf';
 import { AppSetting } from './pages/AppSetting';
 import { Purchase } from './features/inventoryManagement/pages/Purchase';
-import { Expenses } from './pages/Expenses';
-import { AddExpenses } from './pages/AddExpenses';
-import { Income } from './pages/Income';
-import { Cashbook } from './pages/Cashbook';
 import { AddPurchase } from './features/inventoryManagement/pages/AddPurchase';
-import { AddIncome } from './pages/AddIncome';
-import { AddCashbook } from './pages/AddCashbook';
 import { AddCategory } from './pages/AddCategory';
-import { YouGave } from './features/customerpayment/components/YouGave';
-import { YouReceived } from './features/customerpayment/components/YouReceived';
+import { IncomeList, ExpensesList, CashbookList } from './features/finance/pages/FinanceEntries';
+import { AddIncomeEntry, AddExpenseEntry, AddCashbookEntry } from './features/finance/pages/FinanceEntryForm';
+// import { YouGave } from './features/customerpayment/components/YouGave';
+// import { YouReceived } from './features/customerpayment/components/YouReceived';
 import { EditTransactionPopupPage } from './pages/EditTransactionPopupPage';
 import { SupplierStatements } from './features/supplierpayment/pages/SupplierStatements';
 import { Branch } from './pages/Branch';
@@ -72,6 +69,7 @@ import 'bootstrap-icons/font/bootstrap-icons.css';
 import { Bills } from './pages/Bills';
 import BusinessSetting from './pages/BusinessSetting';
 import DashboardSetting from './pages/DashboardSetting';
+import RecycleBin from './pages/RecycleBin';
 import OrganizationSubscriptionSetting from './pages/OrganizationSubscriptionSetting';
 import {RoleManagement} from "@/features/roleAndPermissions/pages/RoleManagement";
 import SupplierProfile from "@/pages/SupplierProfile";
@@ -80,17 +78,22 @@ import UserManagement from "@/features/user/pages/UserManagement";
 import { Products } from "@/features/inventoryManagement/pages/Products";
 import { LoanManagement } from "@/features/loan/pages/LoanManagement";
 import { LoanStatement } from "@/features/loan/pages/LoanStatement";
+import { AddLoan } from "@/features/loan/pages/AddLoan";
 import { ProtectedRoute } from './core/rbac/ProtectedRoute';
 
 const PrivateRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated } = useAuth();
   return isAuthenticated ? (
     // return true ? (
-    <div style={{ 
-      paddingLeft: '280px', // Space for sidebar
-      minHeight: '100vh',
-      backgroundColor: '#f8f9fa'
-    }}>
+    <div
+      className="app-workspace-shell"
+      style={{
+        paddingLeft: '280px', // Space for sidebar
+        minHeight: '100vh',
+        backgroundColor: 'var(--app-bg-color, #f8f9fa)',
+        color: 'var(--app-foreground-color, #212529)',
+      }}
+    >
       <Navbar />
       {children}
     </div>
@@ -168,7 +171,9 @@ const App: React.FC = () => {
             path="/bills/income/add"
             element={
               <PrivateRoute>
-                <AddIncome />
+                <ProtectedRoute requiredAnyPermissions={['income:create', 'income:update']}>
+                  <AddIncomeEntry />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -176,7 +181,9 @@ const App: React.FC = () => {
             path="/bills/cashbook/add"
             element={
               <PrivateRoute>
-                <AddCashbook />
+                <ProtectedRoute requiredAnyPermissions={['cashbook:create', 'cashbook:update']}>
+                  <AddCashbookEntry />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -194,7 +201,9 @@ const App: React.FC = () => {
             path="/bills/expenses/add"
             element={
               <PrivateRoute>
-                <AddExpenses />
+                <ProtectedRoute requiredAnyPermissions={['expense:create', 'expense:update']}>
+                  <AddExpenseEntry />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -212,7 +221,9 @@ const App: React.FC = () => {
             path="/bills/income"
             element={
               <PrivateRoute>
-                <Income />
+                <ProtectedRoute requiredPermissions={['income:list']}>
+                  <IncomeList />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -220,7 +231,9 @@ const App: React.FC = () => {
             path="/bills/cashbook"
             element={
               <PrivateRoute>
-                <Cashbook />
+                <ProtectedRoute requiredPermissions={['cashbook:list']}>
+                  <CashbookList />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -228,7 +241,9 @@ const App: React.FC = () => {
             path="/bills/expenses"
             element={
               <PrivateRoute>
-                <Expenses />
+                <ProtectedRoute requiredPermissions={['expense:list']}>
+                  <ExpensesList />
+                </ProtectedRoute>
               </PrivateRoute>
             }
           />
@@ -469,54 +484,6 @@ const App: React.FC = () => {
             }
           />
           <Route
-            path="/bills/expenses"
-            element={
-              <PrivateRoute>
-                <Expenses />
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="/bills/expenses/add"
-            element={
-              <PrivateRoute>
-                <AddExpenses />
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="/bills/income"
-            element={
-              <PrivateRoute>
-                <Income />
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="/bills/income/add"
-            element={
-              <PrivateRoute>
-                <AddIncome />
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="/bills/cashbook"
-            element={
-              <PrivateRoute>
-                <Cashbook />
-              </PrivateRoute>
-            }
-          />
-          <Route
-            path="/bills/cashbook/add"
-            element={
-              <PrivateRoute>
-                <AddCashbook />
-              </PrivateRoute>
-            }
-          />
-          <Route
             path="/staff"
             element={
               <PrivateRoute>
@@ -684,6 +651,16 @@ const App: React.FC = () => {
             } 
           />
           <Route 
+            path="/rental-items/list-report-pdf" 
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredModule="rental">
+                  <RentalListReportPdf />
+                </ProtectedRoute>
+              </PrivateRoute>
+            } 
+          />
+          <Route 
             path="/rental-items/statement/:id" 
             element={
               <PrivateRoute>
@@ -827,7 +804,7 @@ const App: React.FC = () => {
             path="/settings/recycle-bin"
             element={
               <PrivateRoute>
-                <div>Recycle Bin Page</div>
+                <RecycleBin />
               </PrivateRoute>
             }
           />
@@ -923,6 +900,16 @@ const App: React.FC = () => {
               <PrivateRoute>
                 <ProtectedRoute requiredModule="loan">
                   <LoanManagement />
+                </ProtectedRoute>
+              </PrivateRoute>
+            }
+          />
+          <Route
+            path="/others/loan/add"
+            element={
+              <PrivateRoute>
+                <ProtectedRoute requiredModule="loan">
+                  <AddLoan />
                 </ProtectedRoute>
               </PrivateRoute>
             }

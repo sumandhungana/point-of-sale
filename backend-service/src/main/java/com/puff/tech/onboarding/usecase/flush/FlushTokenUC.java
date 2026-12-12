@@ -5,6 +5,8 @@ import com.puff.tech.core.utils.JwtTokenInfo;
 import com.puff.tech.core.utils.JwtUtils;
 import com.puff.tech.onboarding.repository.*;
 import com.puff.tech.onboarding.usecase.userlogin.LoginUserUseCaseResponse;
+import com.puff.tech.recyclebin.enums.RecycleBinEntityType;
+import com.puff.tech.recyclebin.repository.RecycleBinRepository;
 import com.puff.tech.security.UseCaseContext;
 import com.puff.tech.usermanagement.repository.UserPermissionEntity;
 import com.puff.tech.usermanagement.repository.UserRoleEntity;
@@ -24,13 +26,16 @@ public class FlushTokenUC implements MonoUC<FlushTokenUCRequest, LoginUserUseCas
     private final UserInfoRepository userInfoRepository;
     private final MemberRepository memberRepository;
     private final UserRoleRepository userRoleRepository;
+    private final RecycleBinRepository recycleBinRepository;
 
     public FlushTokenUC(UserInfoRepository userInfoRepository,
                         MemberRepository memberRepository,
-                        UserRoleRepository userRoleRepository) {
+                        UserRoleRepository userRoleRepository,
+                        RecycleBinRepository recycleBinRepository) {
         this.userInfoRepository = userInfoRepository;
         this.memberRepository = memberRepository;
         this.userRoleRepository = userRoleRepository;
+        this.recycleBinRepository = recycleBinRepository;
     }
 
     @Override
@@ -40,6 +45,12 @@ public class FlushTokenUC implements MonoUC<FlushTokenUCRequest, LoginUserUseCas
         Long refMember = request.refMemberId() == 0 ?  request.memberId(): request.refMemberId();
         return Mono.from(memberRepository.findById(request.memberId()))
                 .switchIfEmpty(Mono.error(new Throwable("Child Member Not Found")))
+                .flatMap(member -> recycleBinRepository
+                        .existsByEntityTypeAndEntityIdAndRestoredFalse(RecycleBinEntityType.KHATABOOK, member.getId())
+                        .defaultIfEmpty(false)
+                        .flatMap(inRecycleBin -> Boolean.TRUE.equals(inRecycleBin)
+                                ? Mono.error(new IllegalStateException("This KhataBook is in the Recycle Bin. Restore it before switching."))
+                                : Mono.just(member)))
                 .filter(member -> Objects.equals(member.getRefMemberId() == 0 ? member.getId() : member.getRefMemberId(), refMember))
                 .switchIfEmpty(Mono.error(new Throwable("Invalid Member Id Found for reference member")))
                 .flatMap(member -> {

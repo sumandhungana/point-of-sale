@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 @Serdeable
 public record GetSelectedMemberUCResponse(
         Integer id,
+        Long refMemberId,
         String organizationName,
         String organizationContactNumber,
         String organizationAddress,
@@ -19,6 +20,7 @@ public record GetSelectedMemberUCResponse(
         String organizationType,
         String panVatNumber,
         String branch,
+        String notes,
         String kyc,
         String imagePath,
         Boolean isUsed,

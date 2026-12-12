@@ -56,6 +56,71 @@
   font-size: 0.95rem;
 }
 
+.confirm-modal-message {
+  margin: 0;
+}
+
+.confirm-verification-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #2c3a44;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confirm-verification-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.confirm-verification-label code {
+  background: rgba(255, 193, 7, 0.16);
+  color: #ffd54f;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.confirm-verification-input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #3a4b58;
+  background: #161e25;
+  color: #ffffff;
+  font-size: 0.92rem;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.confirm-verification-input::placeholder {
+  color: #7c8d9b;
+}
+
+.confirm-verification-input:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+}
+
+.confirm-verification-input.is-valid {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+}
+
+.confirm-verification-input.is-mismatch {
+  border-color: #f59e0b;
+}
+
+.confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
 .confirm-modal-actions {
   display: flex;
   gap: 10px;

@@ -1,39 +1,63 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import ReactDOM from 'react-dom';
-import { Sidebar } from '@/components/Sidebar';
+import { toast } from 'react-toastify';
+import {
+    ListPageLayout,
+    ListToolbar,
+    ListStats,
+    ListError,
+    ListLoading,
+    ListEmpty,
+    ListContainer,
+    ListCard,
+    ListAvatar,
+    ListBadge,
+    ListAmount,
+    ListCardButton,
+    ListAddButton,
+} from '@/components/list/ListPage';
+import ConfirmationModal from '@/components/ConfirmationModal';
+import { usePermission } from '@/core/rbac/usePermission';
 import {
     fetchRoles,
     fetchAvailablePermissions,
     addRole,
     updateRole,
+    updateRoleStatus,
     deleteRole,
     Role,
     PermissionGroup,
     RolePermission,
 } from '@/features/services/permissionService';
+import {
+    FormModal,
+    FormSection,
+    FormGrid,
+    FormField,
+    FormAlert,
+    FormButton,
+    FormActions,
+    fieldClass,
+} from '@/components/form/FormPage';
+// Still needed by ViewRoleModal and the permission picker (permission-group-card, role-perm-*, ...)
 import '@/styles/RoleAndPermission.css';
 import ViewRoleModal from '@/features/roleAndPermissions/components/ViewRoleModal';
+import { getRelativeTime } from '@/utils/relativeTime';
 
-interface RoleModalProps {
-    isOpen: boolean;
-    onClose: () => void;
-    children: React.ReactNode;
-}
+type RoleFilter = 'all' | 'active' | 'inactive' | 'with_perms' | 'no_perms';
 
-const RoleModal: React.FC<RoleModalProps> = ({ isOpen, onClose, children }) => {
-    if (!isOpen) return null;
+type PendingAction =
+    | { kind: 'delete'; role: Role }
+    | { kind: 'status'; role: Role; nextStatus: 'ACTIVE' | 'INACTIVE' };
 
-    return ReactDOM.createPortal(
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content large" onClick={(e) => e.stopPropagation()}>
-                {children}
-            </div>
-        </div>,
-        document.body
-    );
-};
+const isRoleActive = (role: Role) => (role.status || 'ACTIVE').toUpperCase() === 'ACTIVE';
+const errorMessage = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
 export const RoleManagement: React.FC = () => {
+    const { hasPermission } = usePermission();
+    const canCreate = hasPermission('roleAndPermissions:create');
+    const canUpdate = hasPermission('roleAndPermissions:update');
+    const canDelete = hasPermission('roleAndPermissions:delete');
+
     const [roles, setRoles] = useState<Role[]>([]);
     const [availablePermissions, setAvailablePermissions] = useState<PermissionGroup[]>([]);
     const [loading, setLoading] = useState<boolean>(true);
@@ -41,7 +65,7 @@ export const RoleManagement: React.FC = () => {
 
     // Filter, Search & Sort State
     const [searchQuery, setSearchQuery] = useState<string>('');
-    const [permissionFilter, setPermissionFilter] = useState<string>('all');
+    const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
     const [sortBy, setSortBy] = useState<string>('name_asc');
 
     // Edit/Add Modal State
@@ -50,11 +74,17 @@ export const RoleManagement: React.FC = () => {
     const [roleName, setRoleName] = useState<string>('');
     const [roleDescription, setRoleDescription] = useState<string>('');
     const [selectedPermissions, setSelectedPermissions] = useState<Record<string, string[]>>({});
+    const [permissionSearch, setPermissionSearch] = useState<string>('');
+    const [modalError, setModalError] = useState<string>('');
     const [submitting, setSubmitting] = useState<boolean>(false);
 
     // View Permissions Modal State
     const [viewingRole, setViewingRole] = useState<Role | null>(null);
     const [isViewModalOpen, setIsViewModalOpen] = useState<boolean>(false);
+
+    // Delete / status confirmation
+    const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+    const [actionBusy, setActionBusy] = useState<boolean>(false);
 
     useEffect(() => {
         void loadData();
@@ -88,33 +118,33 @@ export const RoleManagement: React.FC = () => {
         return role.permissions.filter((g) => (g.permissions?.length || 0) > 0).length;
     };
 
+    // All permission strings the current user may grant
+    const grantableSet = useMemo(
+        () => new Set(availablePermissions.flatMap((g) => g.permissions || [])),
+        [availablePermissions]
+    );
+
     const summaryStats = useMemo(() => {
         const totalRoles = roles.length;
-        const totalPermissions = roles.reduce((acc, r) => acc + getTotalPermissionCount(r), 0);
-        const activeRolesCount = roles.filter((r) => getTotalPermissionCount(r) > 0).length;
-        const unassignedRolesCount = totalRoles - activeRolesCount;
-        const totalAvailablePerms = availablePermissions.reduce(
-            (acc, g) => acc + (g.permissions?.length || 0),
-            0
-        );
+        const activeRoles = roles.filter(isRoleActive).length;
+        const totalUsers = roles.reduce((acc, r) => acc + (r.userCount || 0), 0);
         return {
             totalRoles,
-            totalPermissions,
-            activeRolesCount,
-            unassignedRolesCount,
+            activeRoles,
+            inactiveRoles: totalRoles - activeRoles,
+            totalUsers,
             activeModules: availablePermissions.length,
-            totalAvailablePerms,
+            totalAvailablePerms: grantableSet.size,
         };
-    }, [roles, availablePermissions]);
+    }, [roles, availablePermissions, grantableSet]);
 
     const filteredRoles = useMemo(() => {
         let list = [...roles];
 
-        if (permissionFilter === 'with_perms') {
-            list = list.filter((r) => getTotalPermissionCount(r) > 0);
-        } else if (permissionFilter === 'no_perms') {
-            list = list.filter((r) => getTotalPermissionCount(r) === 0);
-        }
+        if (roleFilter === 'active') list = list.filter(isRoleActive);
+        else if (roleFilter === 'inactive') list = list.filter((r) => !isRoleActive(r));
+        else if (roleFilter === 'with_perms') list = list.filter((r) => getTotalPermissionCount(r) > 0);
+        else if (roleFilter === 'no_perms') list = list.filter((r) => getTotalPermissionCount(r) === 0);
 
         if (searchQuery.trim()) {
             const q = searchQuery.toLowerCase().trim();
@@ -131,20 +161,28 @@ export const RoleManagement: React.FC = () => {
             if (sortBy === 'name_desc') return (b.name || '').localeCompare(a.name || '');
             if (sortBy === 'perms_desc') return getTotalPermissionCount(b) - getTotalPermissionCount(a);
             if (sortBy === 'perms_asc') return getTotalPermissionCount(a) - getTotalPermissionCount(b);
+            if (sortBy === 'users_desc') return (b.userCount || 0) - (a.userCount || 0);
             if (sortBy === 'newest') return Number(b.id) - Number(a.id);
             return 0;
         });
 
         return list;
-    }, [roles, permissionFilter, searchQuery, sortBy]);
+    }, [roles, roleFilter, searchQuery, sortBy]);
+
+    // ---------- Add / Edit modal ----------
+
+    const resetModal = () => {
+        setPermissionSearch('');
+        setModalError('');
+        setIsModalOpen(true);
+    };
 
     const handleOpenAddModal = () => {
         setEditingRoleId(null);
         setRoleName('');
         setRoleDescription('');
         setSelectedPermissions({});
-        setError('');
-        setIsModalOpen(true);
+        resetModal();
     };
 
     const handleOpenEditModal = (role: Role) => {
@@ -155,38 +193,16 @@ export const RoleManagement: React.FC = () => {
         const permMap: Record<string, string[]> = {};
         if (role.permissions) {
             role.permissions.forEach((pGroup) => {
-                permMap[pGroup.module] = [...pGroup.permissions];
+                permMap[pGroup.module] = [...(permMap[pGroup.module] || []), ...pGroup.permissions];
             });
         }
 
         setSelectedPermissions(permMap);
-        setError('');
-        setIsModalOpen(true);
+        resetModal();
     };
 
-    const handleOpenViewModal = (role: Role) => {
-        setViewingRole(role);
-        setIsViewModalOpen(true);
-    };
-
-    const handleCloseViewModal = () => {
-        setIsViewModalOpen(false);
-        setViewingRole(null);
-    };
-
-    const handleDeleteRole = async (roleId: number, name: string) => {
-        if (!window.confirm(`Are you sure you want to delete the role "${name}"?`)) {
-            return;
-        }
-
-        setError('');
-        try {
-            await deleteRole(roleId);
-            await loadData();
-        } catch (err) {
-            console.error('Failed to delete role:', err);
-            setError(`Failed to delete role "${name}". Please try again.`);
-        }
+    const closeModal = () => {
+        if (!submitting) setIsModalOpen(false);
     };
 
     const handleCheckboxChange = (module: string, permission: string) => {
@@ -210,454 +226,552 @@ export const RoleManagement: React.FC = () => {
 
             return {
                 ...prev,
-                [module]: isAllSelected ? [] : [...allModulePermissions],
+                [module]: isAllSelected
+                    ? currentModulePerms.filter((p) => !allModulePermissions.includes(p))
+                    : Array.from(new Set([...currentModulePerms, ...allModulePermissions])),
             };
         });
     };
 
+    const handleSelectAll = () => {
+        const all: Record<string, string[]> = {};
+        availablePermissions.forEach((g) => {
+            all[g.module] = [...g.permissions];
+        });
+        setSelectedPermissions(all);
+    };
+
+    const handleClearAll = () => setSelectedPermissions({});
+
+    const selectedCount = useMemo(
+        () => Object.values(selectedPermissions).reduce((acc, perms) => acc + perms.length, 0),
+        [selectedPermissions]
+    );
+
+    // Permissions on the role that the current user is not allowed to grant (save would be rejected)
+    const ungrantableSelected = useMemo(
+        () => Object.values(selectedPermissions).flat().filter((p) => !grantableSet.has(p)),
+        [selectedPermissions, grantableSet]
+    );
+
+    const removeUngrantable = () => {
+        setSelectedPermissions((prev) => {
+            const next: Record<string, string[]> = {};
+            Object.entries(prev).forEach(([module, perms]) => {
+                next[module] = perms.filter((p) => grantableSet.has(p));
+            });
+            return next;
+        });
+    };
+
+    const visiblePermissionGroups = useMemo(() => {
+        const q = permissionSearch.toLowerCase().trim();
+        if (!q) return availablePermissions;
+        return availablePermissions
+            .map((group) => {
+                const moduleMatches =
+                    (group.moduleDisplayName || group.module).toLowerCase().includes(q) ||
+                    group.module.toLowerCase().includes(q);
+                const permissions = moduleMatches
+                    ? group.permissions
+                    : group.permissions.filter((p) =>
+                          `${p} ${group.permissionDisplayNames?.[p] || ''}`.toLowerCase().includes(q)
+                      );
+                return { ...group, permissions };
+            })
+            .filter((group) => group.permissions.length > 0);
+    }, [availablePermissions, permissionSearch]);
+
     const handleSubmitRole = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSubmitting(true);
-        setError('');
+        setModalError('');
+
+        const trimmedName = roleName.trim();
+        if (!trimmedName) {
+            setModalError('Role name is required.');
+            return;
+        }
+        if (ungrantableSelected.length > 0) {
+            setModalError('Remove the permissions you are not allowed to grant before saving.');
+            return;
+        }
 
         const formattedPermissions: RolePermission[] = Object.entries(selectedPermissions)
-            .filter(([_, perms]) => perms.length > 0)
-            .map(([module, permissions]) => ({
-                module,
-                permissions,
-            }));
+            .filter(([, perms]) => perms.length > 0)
+            .map(([module, permissions]) => ({ module, permissions }));
 
+        setSubmitting(true);
         try {
             if (editingRoleId) {
                 await updateRole({
                     id: editingRoleId,
-                    name: roleName,
-                    description: roleDescription,
+                    name: trimmedName,
+                    description: roleDescription.trim(),
                     permissions: formattedPermissions,
                 });
+                toast.success(`Role "${trimmedName}" updated`);
             } else {
                 await addRole({
-                    name: roleName,
-                    description: roleDescription,
+                    name: trimmedName,
+                    description: roleDescription.trim(),
                     permissions: formattedPermissions,
                 });
+                toast.success(`Role "${trimmedName}" created`);
             }
 
             setIsModalOpen(false);
             await loadData();
         } catch (err) {
             console.error('Failed to save role:', err);
-            setError('Failed to save role. Please check your inputs and try again.');
-            setIsModalOpen(false);
+            // Keep the modal open so the user doesn't lose their selection
+            setModalError(errorMessage(err, 'Failed to save role. Please check your inputs and try again.'));
         } finally {
             setSubmitting(false);
         }
     };
 
+    // ---------- View / delete / status ----------
+
+    const handleOpenViewModal = (role: Role) => {
+        setViewingRole(role);
+        setIsViewModalOpen(true);
+    };
+
+    const handleCloseViewModal = () => {
+        setIsViewModalOpen(false);
+        setViewingRole(null);
+    };
+
+    const handleConfirmAction = async () => {
+        if (!pendingAction) return;
+        setActionBusy(true);
+        try {
+            if (pendingAction.kind === 'delete') {
+                await deleteRole(pendingAction.role.id);
+                toast.success(`Role "${pendingAction.role.name}" deleted`);
+            } else {
+                const res = await updateRoleStatus(pendingAction.role.id, pendingAction.nextStatus);
+                toast.success(res?.message || 'Role status updated');
+            }
+            setPendingAction(null);
+            await loadData();
+        } catch (err) {
+            console.error('Role action failed:', err);
+            toast.error(errorMessage(err, 'Action failed. Please try again.'));
+        } finally {
+            setActionBusy(false);
+        }
+    };
+
+    const confirmProps = (() => {
+        if (!pendingAction) return null;
+        const { role } = pendingAction;
+        if (pendingAction.kind === 'delete') {
+            return {
+                title: 'Delete Role',
+                message: `Delete the role "${role.name}"? This cannot be undone.`,
+                confirmText: actionBusy ? 'Deleting...' : 'Delete',
+                type: 'danger' as const,
+            };
+        }
+        const deactivating = pendingAction.nextStatus === 'INACTIVE';
+        const users = role.userCount || 0;
+        return {
+            title: deactivating ? 'Deactivate Role' : 'Activate Role',
+            message: deactivating
+                ? `Deactivate "${role.name}"? ${users} user(s) with this role will be blocked until it is activated again.`
+                : `Activate "${role.name}"? Its ${users} user(s) will regain access.`,
+            confirmText: actionBusy ? 'Saving...' : deactivating ? 'Deactivate' : 'Activate',
+            type: deactivating ? ('warning' as const) : ('info' as const),
+        };
+    })();
+
+    const toggleFilter = (filter: RoleFilter) => setRoleFilter(roleFilter === filter ? 'all' : filter);
+
     return (
-        <div className="role-permission-page-wrapper">
-            <Sidebar />
-            <div className="role-permission-container">
-                <div className="role-permission-content">
-                    {/* Error Alert Banner */}
-                    {error && (
-                        <div className="role-error-banner">
-                            <span>
-                                <i className="bi bi-exclamation-triangle-fill me-2" />
-                                {error}
-                            </span>
-                            <button
-                                type="button"
-                                className="role-error-close"
-                                onClick={() => setError('')}
-                            >
-                                &times;
-                            </button>
-                        </div>
-                    )}
+        <ListPageLayout>
+            <ListToolbar
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search roles by name, description, ID..."
+                selects={[
+                    {
+                        kind: 'filter',
+                        value: roleFilter,
+                        onChange: (v) => setRoleFilter(v as RoleFilter),
+                        title: 'Filter roles',
+                        options: [
+                            { value: 'all', label: `All Roles (${summaryStats.totalRoles})` },
+                            { value: 'active', label: `Active (${summaryStats.activeRoles})` },
+                            { value: 'inactive', label: `Inactive (${summaryStats.inactiveRoles})` },
+                            { value: 'with_perms', label: 'With Permissions' },
+                            { value: 'no_perms', label: 'No Permissions' },
+                        ],
+                    },
+                    {
+                        kind: 'sort',
+                        value: sortBy,
+                        onChange: setSortBy,
+                        title: 'Sort roles',
+                        options: [
+                            { value: 'name_asc', label: 'Name (A-Z)' },
+                            { value: 'name_desc', label: 'Name (Z-A)' },
+                            { value: 'perms_desc', label: 'Perms (High-Low)' },
+                            { value: 'perms_asc', label: 'Perms (Low-High)' },
+                            { value: 'users_desc', label: 'Most Users' },
+                            { value: 'newest', label: 'Newest ID' },
+                        ],
+                    },
+                ]}
+            />
 
-                    {/* Top 3 Gradient Summary Boxes (Clickable Filters) */}
-                    <div className="role-summary-container">
-                        <div
-                            className={`role-summary-box total ${permissionFilter === 'all' ? 'active-filter' : ''}`}
-                            onClick={() => setPermissionFilter('all')}
-                            title="Show all roles"
-                        >
-                            <div className="role-summary-title-row">
-                                <span className="role-summary-title">Total Roles</span>
-                                {permissionFilter === 'all' && (
-                                    <span className="role-summary-active-pill">Active</span>
-                                )}
-                            </div>
-                            <span className="role-summary-value">{summaryStats.totalRoles}</span>
-                            <span className="role-summary-count-sub">
-                                {summaryStats.unassignedRolesCount > 0
-                                    ? `${summaryStats.unassignedRolesCount} unassigned`
-                                    : 'Configured profiles'}
-                            </span>
-                        </div>
+            <ListStats
+                items={[
+                    {
+                        label: 'Total Roles',
+                        value: summaryStats.totalRoles,
+                        icon: 'bi-shield-lock',
+                        tone: 'blue',
+                        sub: `${summaryStats.totalUsers} user${summaryStats.totalUsers === 1 ? '' : 's'} assigned · ${
+                            summaryStats.activeModules
+                        } module(s)`,
+                        onClick: () => {
+                            setRoleFilter('all');
+                            setSearchQuery('');
+                        },
+                        title: 'Show all roles',
+                    },
+                    {
+                        label: 'Active Roles',
+                        value: summaryStats.activeRoles,
+                        icon: 'bi-shield-check',
+                        tone: 'green',
+                        sub: 'Users can sign in',
+                        onClick: () => toggleFilter('active'),
+                        active: roleFilter === 'active',
+                        title: 'Filter active roles',
+                    },
+                    {
+                        label: 'Inactive Roles',
+                        value: summaryStats.inactiveRoles,
+                        icon: 'bi-shield-x',
+                        tone: 'slate',
+                        sub: `${summaryStats.totalAvailablePerms} permissions you can grant`,
+                        onClick: () => toggleFilter('inactive'),
+                        active: roleFilter === 'inactive',
+                        title: 'Filter inactive roles',
+                    },
+                ]}
+            />
 
-                        <div
-                            className={`role-summary-box active ${
-                                permissionFilter === 'with_perms' ? 'active-filter' : ''
-                            }`}
-                            onClick={() =>
-                                setPermissionFilter(permissionFilter === 'with_perms' ? 'all' : 'with_perms')
-                            }
-                            title="Filter roles with assigned permissions"
-                        >
-                            <div className="role-summary-title-row">
-                                <span className="role-summary-title">Assigned Permissions</span>
-                                {permissionFilter === 'with_perms' && (
-                                    <span className="role-summary-active-pill">Active</span>
-                                )}
-                            </div>
-                            <span className="role-summary-value">{summaryStats.totalPermissions}</span>
-                            <span className="role-summary-count-sub">
-                                {summaryStats.activeRolesCount} active roles
-                            </span>
-                        </div>
+            <ListError message={error} onDismiss={() => setError('')} />
 
-                        <div
-                            className={`role-summary-box modules ${
-                                permissionFilter === 'no_perms' ? 'active-filter' : ''
-                            }`}
-                            onClick={() =>
-                                setPermissionFilter(permissionFilter === 'no_perms' ? 'all' : 'no_perms')
-                            }
-                            title="Filter unassigned roles or view module capacity"
-                        >
-                            <div className="role-summary-title-row">
-                                <span className="role-summary-title">Active Modules</span>
-                                {permissionFilter === 'no_perms' && (
-                                    <span className="role-summary-active-pill">Unassigned</span>
-                                )}
-                            </div>
-                            <span className="role-summary-value">{summaryStats.activeModules}</span>
-                            <span className="role-summary-count-sub">
-                                {summaryStats.totalAvailablePerms} system permissions
-                            </span>
-                        </div>
-                    </div>
-
-                    {/* Unified Fluid Toolbar */}
-                    <div className="role-toolbar">
-                        <button
-                            type="button"
-                            className="role-toolbar-btn role-all-btn"
-                            onClick={() => {
-                                setPermissionFilter('all');
-                                setSearchQuery('');
-                            }}
-                        >
-                            <i className="bi bi-shield-lock" />
-                            <span>Roles ({filteredRoles.length})</span>
-                        </button>
-
-                        <div className="role-toolbar-search">
-                            <div className="role-toolbar-search-input-wrap">
-                                <i className="bi bi-search role-search-icon" />
-                                <input
-                                    type="text"
-                                    placeholder="Search roles by name, description, ID..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                />
-                                {searchQuery && (
-                                    <button
-                                        type="button"
-                                        className="clear-btn"
-                                        onClick={() => setSearchQuery('')}
-                                        aria-label="Clear search"
-                                    >
-                                        <i className="bi bi-x" />
-                                    </button>
-                                )}
-                            </div>
-
-                            <div className="role-toolbar-search-selects-wrap">
-                                <i className="bi bi-arrow-down-up role-search-sort-icon" />
-                                <select
-                                    value={sortBy}
-                                    onChange={(e) => setSortBy(e.target.value)}
-                                    title="Sort roles"
-                                >
-                                    <option value="name_asc">Name (A-Z)</option>
-                                    <option value="name_desc">Name (Z-A)</option>
-                                    <option value="perms_desc">Perms (High-Low)</option>
-                                    <option value="perms_asc">Perms (Low-High)</option>
-                                    <option value="newest">Newest ID</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="role-toolbar-filter-group">
-                            <div className="role-toolbar-select-wrap">
-                                <i className="bi bi-funnel" />
-                                <select
-                                    value={permissionFilter}
-                                    onChange={(e) => setPermissionFilter(e.target.value)}
-                                    title="Filter by permissions"
-                                >
-                                    <option value="all">All Roles</option>
-                                    <option value="with_perms">With Permissions</option>
-                                    <option value="no_perms">Unassigned Only</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        <div className="role-toolbar-info">
-                            <div className="role-modules-highlight">
-                                <i className="bi bi-grid-3x3-gap" />
-                                <span>Modules: {summaryStats.activeModules}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Compact Role List Cards */}
-                    <div className="role-list-container">
-                        {loading ? (
-                            <div className="role-loading-state">
-                                <i className="bi bi-arrow-repeat spin me-2" />
-                                Loading roles and permissions...
-                            </div>
-                        ) : filteredRoles.length === 0 ? (
-                            <div className="role-empty-state">
-                                <i className="bi bi-shield-exclamation me-2" />
-                                No roles match the current filter. Click &quot;+ Add Role&quot; to create one.
-                            </div>
-                        ) : (
-                            filteredRoles.map((role) => {
-                                const permCount = getTotalPermissionCount(role);
-                                const modCount = getAssignedModuleCount(role);
-                                const firstLetter = (role.name || 'R').charAt(0).toUpperCase();
-
-                                return (
-                                    <div
-                                        className="role-item-card"
-                                        key={role.id}
-                                        onClick={() => handleOpenViewModal(role)}
-                                    >
-                                        <div className="role-item-header">
-                                            {/* Left: Avatar + Name & Description */}
-                                            <div className="role-item-info">
-                                                <div className="role-avatar">{firstLetter}</div>
-                                                <div className="role-main-details">
-                                                    <div className="role-title-row">
-                                                        <span className="role-card-name">{role.name}</span>
-                                                        <span className="role-id-badge">#{role.id}</span>
-                                                    </div>
-                                                    <div className="role-sub-text">
-                                                        <i className="bi bi-card-text" />
-                                                        <span className="role-desc-truncate">
-                                                            {role.description || 'No description provided'}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Right: Parallel Stacked Metric/Action Boxes */}
-                                            <div className="role-card-right">
-                                                <div className="role-metrics-group">
-                                                    <div
-                                                        className={`role-metric-box ${
-                                                            permCount > 0 ? 'perms-active' : 'perms-empty'
-                                                        }`}
-                                                    >
-                                                        <span className="role-metric-label">Permissions:</span>
-                                                        <span className="role-metric-value">
-                                                            {permCount} {permCount === 1 ? 'perm' : 'perms'}
-                                                        </span>
-                                                    </div>
-
-                                                    <div className="role-metric-box modules-box">
-                                                        <span className="role-metric-label">Modules:</span>
-                                                        <span className="role-metric-value">
-                                                            {modCount} / {summaryStats.activeModules}
-                                                        </span>
-                                                    </div>
-
-                                                    <div
-                                                        className="role-metric-box actions-box"
-                                                        onClick={(e) => e.stopPropagation()}
-                                                    >
-                                                        <span className="role-metric-label">Actions:</span>
-                                                        <div className="role-inline-actions">
-                                                            <button
-                                                                type="button"
-                                                                className="role-inline-btn view"
-                                                                onClick={() => handleOpenViewModal(role)}
-                                                                title="View permissions"
-                                                            >
-                                                                View
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="role-inline-btn edit"
-                                                                onClick={() => handleOpenEditModal(role)}
-                                                                title="Edit role"
-                                                            >
-                                                                Edit
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                className="role-inline-btn delete"
-                                                                onClick={() => handleDeleteRole(role.id, role.name)}
-                                                                title="Delete role"
-                                                            >
-                                                                Delete
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                );
-                            })
-                        )}
-                    </div>
-
-                    {/* Sticky Bottom-Right Add Role Button */}
-                    <button
-                        type="button"
-                        className="role-add-sticky-button"
-                        onClick={handleOpenAddModal}
-                        title="Add New Role"
-                    >
-                        <span style={{ fontSize: '18px', fontWeight: 'bold', lineHeight: 1 }}>+</span>
-                        <span>Add Role</span>
-                    </button>
-                </div>
-
-                {/* View Permissions Modal */}
-                <ViewRoleModal
-                    isOpen={isViewModalOpen}
-                    onClose={handleCloseViewModal}
-                    role={viewingRole}
+            {loading ? (
+                <ListLoading label="Loading roles and permissions..." />
+            ) : filteredRoles.length === 0 ? (
+                <ListEmpty
+                    icon="🛡️"
+                    title="No Roles Found"
+                    message={`No roles match the current filter.${canCreate ? ' Click "+ Add Role" to create one.' : ''}`}
                 />
+            ) : (
+                <ListContainer>
+                    {filteredRoles.map((role) => {
+                        const permCount = getTotalPermissionCount(role);
+                        const modCount = getAssignedModuleCount(role);
+                        const active = isRoleActive(role);
+                        const editable = role.editable !== false;
+                        const lockTitle = role.lockReason || 'You cannot modify this role';
+                        const userCount = role.userCount || 0;
 
-                {/* Add/Edit Role Modal */}
-                <RoleModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)}>
-                    <div className="modal-header">
-                        <div>
-                            <h3 className="modal-title">{editingRoleId ? 'Edit Role' : 'Add New Role'}</h3>
-                            <p className="modal-subtitle">
-                                Configure role information and assign module permissions
-                            </p>
-                        </div>
-                        <button
-                            type="button"
-                            className="form-close-btn"
-                            onClick={() => setIsModalOpen(false)}
-                            aria-label="Close"
-                            title="Close"
-                        >
-                            <i className="bi bi-x-lg" />
-                        </button>
-                    </div>
+                        return (
+                            <ListCard
+                                key={role.id}
+                                onClick={() => handleOpenViewModal(role)}
+                                tooltip="Click to view permissions"
+                                muted={!active}
+                                avatar={<ListAvatar name={role.name || 'R'} />}
+                                title={role.name}
+                                idBadge={role.id}
+                                badges={
+                                    <>
+                                        <ListBadge tone={active ? 'green' : 'slate'}>
+                                            {active ? 'Active' : 'Inactive'}
+                                        </ListBadge>
+                                        {!editable && (
+                                            <ListBadge tone="amber" title={lockTitle}>
+                                                <i className="bi bi-lock-fill" /> Locked
+                                            </ListBadge>
+                                        )}
+                                    </>
+                                }
+                                meta={[
+                                    { icon: 'bi-card-text', text: role.description || 'No description provided' },
+                                    ...(role.updatedAt || role.createdAt
+                                        ? [
+                                              {
+                                                  icon: 'bi-clock',
+                                                  text: getRelativeTime(role.updatedAt || role.createdAt, 'Recently'),
+                                              },
+                                          ]
+                                        : []),
+                                ]}
+                                right={
+                                    <>
+                                        <ListAmount
+                                            label="Permissions"
+                                            value={`${permCount} ${permCount === 1 ? 'perm' : 'perms'}`}
+                                            tone="info"
+                                        />
+                                        <ListAmount label="Modules" value={modCount} tone="info" />
+                                        <ListAmount label="Users" value={userCount} tone="info" />
+                                    </>
+                                }
+                                actions={
+                                    <>
+                                        <ListCardButton
+                                            label="View"
+                                            variant="view"
+                                            onClick={() => handleOpenViewModal(role)}
+                                            title="View permissions"
+                                        />
+                                        {canUpdate && (
+                                            <ListCardButton
+                                                label="Edit"
+                                                variant="edit"
+                                                onClick={() => handleOpenEditModal(role)}
+                                                disabled={!editable}
+                                                title={editable ? 'Edit role' : lockTitle}
+                                            />
+                                        )}
+                                        {canUpdate && (
+                                            <ListCardButton
+                                                label={active ? 'Deactivate' : 'Activate'}
+                                                variant="warn"
+                                                onClick={() =>
+                                                    setPendingAction({
+                                                        kind: 'status',
+                                                        role,
+                                                        nextStatus: active ? 'INACTIVE' : 'ACTIVE',
+                                                    })
+                                                }
+                                                disabled={!editable}
+                                                title={
+                                                    editable ? (active ? 'Deactivate role' : 'Activate role') : lockTitle
+                                                }
+                                            />
+                                        )}
+                                        {canDelete && (
+                                            <ListCardButton
+                                                label="Delete"
+                                                variant="delete"
+                                                onClick={() => setPendingAction({ kind: 'delete', role })}
+                                                disabled={!editable || userCount > 0}
+                                                title={
+                                                    !editable
+                                                        ? lockTitle
+                                                        : userCount > 0
+                                                          ? `Assign the ${userCount} user(s) another role first`
+                                                          : 'Delete role'
+                                                }
+                                            />
+                                        )}
+                                    </>
+                                }
+                            />
+                        );
+                    })}
+                </ListContainer>
+            )}
 
-                    <form onSubmit={handleSubmitRole}>
-                        <div className="modal-body">
-                            <div className="form-group">
-                                <label className="form-label">
-                                    Role Name <span className="required-star">*</span>
-                                </label>
+            {canCreate && <ListAddButton label="Add Role" onClick={handleOpenAddModal} title="Add New Role" />}
+
+            {/* View Permissions Modal */}
+            <ViewRoleModal
+                isOpen={isViewModalOpen}
+                onClose={handleCloseViewModal}
+                role={viewingRole}
+            />
+
+            {/* Delete / Activate / Deactivate confirmation */}
+            {confirmProps && (
+                <ConfirmationModal
+                    isOpen
+                    title={confirmProps.title}
+                    message={confirmProps.message}
+                    confirmText={confirmProps.confirmText}
+                    cancelText="Cancel"
+                    type={confirmProps.type}
+                    onConfirm={() => void handleConfirmAction()}
+                    onClose={() => !actionBusy && setPendingAction(null)}
+                />
+            )}
+
+            {/* Add/Edit Role Modal */}
+            <FormModal
+                isOpen={isModalOpen}
+                onClose={closeModal}
+                closeOnBackdrop={!submitting}
+                width="lg"
+                icon={editingRoleId ? 'bi-shield-lock' : 'bi-shield-plus'}
+                title={editingRoleId ? 'Edit Role' : 'Add New Role'}
+                subtitle="Configure role information and assign module permissions"
+            >
+                <form onSubmit={handleSubmitRole}>
+                    <FormAlert type="error" onDismiss={() => setModalError('')}>
+                        {modalError}
+                    </FormAlert>
+
+                    <FormSection title="Role Details" icon="bi-person-badge">
+                        <FormGrid columns={1}>
+                            <FormField label="Role Name" icon="bi-tag" required>
                                 <input
                                     type="text"
-                                    className="form-input"
+                                    className={fieldClass.input}
                                     placeholder="e.g. Sales Manager"
                                     value={roleName}
                                     onChange={(e) => setRoleName(e.target.value)}
+                                    maxLength={100}
                                     required
                                 />
-                            </div>
+                            </FormField>
 
-                            <div className="form-group">
-                                <label className="form-label">Description</label>
+                            <FormField label="Description" icon="bi-card-text">
                                 <textarea
-                                    className="form-textarea"
+                                    className={fieldClass.textarea}
                                     placeholder="Briefly describe what users with this role can do..."
                                     value={roleDescription}
                                     onChange={(e) => setRoleDescription(e.target.value)}
                                 />
-                            </div>
+                            </FormField>
+                        </FormGrid>
+                    </FormSection>
 
-                            <h4 className="section-title">Assign Permissions</h4>
+                    <FormSection
+                        title={
+                            <>
+                                Assign Permissions
+                                <span className="role-perm-count">
+                                    {selectedCount} / {summaryStats.totalAvailablePerms} selected
+                                </span>
+                            </>
+                        }
+                        icon="bi-shield-check"
+                        actions={
+                            <>
+                                <FormButton variant="light" size="sm" icon="bi-check2-all" onClick={handleSelectAll}>
+                                    Select all
+                                </FormButton>
+                                <FormButton variant="light" size="sm" icon="bi-x-circle" onClick={handleClearAll}>
+                                    Clear all
+                                </FormButton>
+                            </>
+                        }
+                    >
+                        <div className="role-perm-search" style={{ marginBottom: '12px' }}>
+                            <i className="bi bi-search" />
+                            <input
+                                type="text"
+                                placeholder="Search modules or permissions..."
+                                value={permissionSearch}
+                                onChange={(e) => setPermissionSearch(e.target.value)}
+                            />
+                        </div>
 
-                            {availablePermissions.map((group) => {
-                                const moduleName = group.module;
-                                const groupPerms = group.permissions;
-                                const currentSelected = selectedPermissions[moduleName] || [];
-                                const isAllChecked =
-                                    groupPerms.length > 0 &&
-                                    groupPerms.every((p) => currentSelected.includes(p));
-
-                                return (
-                                    <div
-                                        key={moduleName}
-                                        className="permission-group-card"
-                                        style={{ marginBottom: '12px' }}
-                                    >
-                                        <div className="permission-group-header">
-                                            <label
-                                                className="permission-checkbox-label"
-                                                style={{ fontWeight: 'bold' }}
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    className="checkbox-input"
-                                                    checked={isAllChecked}
-                                                    onChange={() =>
-                                                        handleModuleCheckboxChange(moduleName, groupPerms)
-                                                    }
-                                                />
-                                                <span className="module-title">{moduleName} Module</span>
-                                            </label>
-                                            <span className="selected-count">
-                                                ({currentSelected.length}/{groupPerms.length} selected)
-                                            </span>
-                                        </div>
-
-                                        <div className="permissions-grid">
-                                            {groupPerms.map((perm) => {
-                                                const isChecked = currentSelected.includes(perm);
-                                                return (
-                                                    <label key={perm} className="permission-checkbox-label">
-                                                        <input
-                                                            type="checkbox"
-                                                            className="checkbox-input"
-                                                            checked={isChecked}
-                                                            onChange={() =>
-                                                                handleCheckboxChange(moduleName, perm)
-                                                            }
-                                                        />
-                                                        <span>{perm}</span>
-                                                    </label>
-                                                );
-                                            })}
-                                        </div>
+                        <FormAlert type="warning">
+                            {ungrantableSelected.length > 0 && (
+                                <>
+                                    <div>
+                                        This role has {ungrantableSelected.length} permission(s) you are not allowed
+                                        to grant: {ungrantableSelected.join(', ')}
                                     </div>
-                                );
-                            })}
-                        </div>
+                                    <FormButton
+                                        variant="danger-light"
+                                        size="sm"
+                                        icon="bi-trash"
+                                        onClick={removeUngrantable}
+                                        style={{ marginTop: '8px' }}
+                                    >
+                                        Remove them
+                                    </FormButton>
+                                </>
+                            )}
+                        </FormAlert>
 
-                        <div className="modal-footer">
-                            <button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={() => setIsModalOpen(false)}
-                                disabled={submitting}
-                            >
-                                Cancel
-                            </button>
-                            <button type="submit" className="btn-primary" disabled={submitting}>
-                                {submitting ? 'Saving...' : editingRoleId ? 'Update Role' : 'Save Role'}
-                            </button>
-                        </div>
-                    </form>
-                </RoleModal>
-            </div>
-        </div>
+                        {availablePermissions.length === 0 && (
+                            <p className="text-muted">You have no permissions that can be granted to other roles.</p>
+                        )}
+                        {availablePermissions.length > 0 && visiblePermissionGroups.length === 0 && (
+                            <p className="text-muted">No permissions match &quot;{permissionSearch}&quot;.</p>
+                        )}
+
+                        {visiblePermissionGroups.map((group) => {
+                            const moduleName = group.module;
+                            const groupPerms = group.permissions;
+                            const currentSelected = selectedPermissions[moduleName] || [];
+                            const fullGroup = availablePermissions.find((g) => g.module === moduleName);
+                            const totalInModule = fullGroup?.permissions.length || groupPerms.length;
+                            const selectedInModule = currentSelected.filter((p) => grantableSet.has(p)).length;
+                            const isAllChecked =
+                                groupPerms.length > 0 &&
+                                groupPerms.every((p) => currentSelected.includes(p));
+
+                            return (
+                                <div
+                                    key={moduleName}
+                                    className="permission-group-card"
+                                    style={{ marginBottom: '12px' }}
+                                >
+                                    <div className="permission-group-header">
+                                        <label
+                                            className="permission-checkbox-label"
+                                            style={{ fontWeight: 'bold' }}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                className="checkbox-input"
+                                                checked={isAllChecked}
+                                                onChange={() =>
+                                                    handleModuleCheckboxChange(moduleName, groupPerms)
+                                                }
+                                            />
+                                            <span className="module-title">{group.moduleDisplayName || moduleName} Module</span>
+                                        </label>
+                                        <span className="selected-count">
+                                            ({selectedInModule}/{totalInModule} selected)
+                                        </span>
+                                    </div>
+
+                                    <div className="permissions-grid">
+                                        {groupPerms.map((perm) => {
+                                            const isChecked = currentSelected.includes(perm);
+                                            return (
+                                                <label key={perm} className="permission-checkbox-label" title={perm}>
+                                                    <input
+                                                        type="checkbox"
+                                                        className="checkbox-input"
+                                                        checked={isChecked}
+                                                        onChange={() =>
+                                                            handleCheckboxChange(moduleName, perm)
+                                                        }
+                                                    />
+                                                    <span>{group.permissionDisplayNames?.[perm] || perm}</span>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </FormSection>
+
+                    <FormActions
+                        onCancel={closeModal}
+                        saving={submitting}
+                        submitLabel={editingRoleId ? 'Update Role' : 'Save Role'}
+                    />
+                </form>
+            </FormModal>
+        </ListPageLayout>
     );
 };

@@ -22,6 +22,10 @@ public record GetUserWiseAllMemberUCResponse(
         Instant createdAt,
         String createdBy,
         Instant updatedAt,
-        String updatedBy
+        String updatedBy,
+        boolean editable,
+        boolean deletable,
+        boolean currentSelected,
+        String lockReason
 )implements UCResponse {
 }

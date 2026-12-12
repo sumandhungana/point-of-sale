@@ -1,0 +1,336 @@
+/* Dashboard: Income & Expense summary (features/finance/components/FinanceDashboardSummary.tsx) */
+
+.fin-sum {
+  background: #ffffff;
+  border: 1px solid #f1f5f9;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(2, 24, 97, 0.05);
+  padding: 20px;
+  margin: 20px 0;
+}
+
+.fin-sum-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.fin-sum-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #021861;
+  margin: 0;
+}
+
+.fin-sum-title i { color: #255DCE; }
+
+.fin-sum-sub {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.fin-sum-periods {
+  display: inline-flex;
+  background: #f1f5f9;
+  border-radius: 10px;
+  padding: 3px;
+}
+
+.fin-sum-period {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+}
+
+.fin-sum-period.active {
+  background: #ffffff;
+  color: #021861;
+  box-shadow: 0 1px 3px rgba(2, 24, 97, 0.12);
+}
+
+/* Summary cards */
+.fin-sum-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.fin-sum-card {
+  text-align: left;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #ffffff;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  font: inherit;
+  color: inherit;
+}
+
+button.fin-sum-card { cursor: pointer; }
+
+button.fin-sum-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(2, 24, 97, 0.08);
+}
+
+.fin-sum-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.fin-sum-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+}
+
+.fin-sum-card.income .fin-sum-card-icon { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.fin-sum-card.expense .fin-sum-card-icon { background: rgba(222, 17, 16, 0.1); color: #DE1110; }
+.fin-sum-card.net .fin-sum-card-icon { background: rgba(37, 93, 206, 0.1); color: #255DCE; }
+.fin-sum-card.net.loss .fin-sum-card-icon { background: rgba(222, 17, 16, 0.1); color: #DE1110; }
+.fin-sum-card.cash .fin-sum-card-icon { background: rgba(124, 58, 237, 0.1); color: #7c3aed; }
+
+.fin-sum-card-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  color: #64748b;
+}
+
+.fin-sum-card-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #021861;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fin-sum-card.income .fin-sum-card-value { color: #059669; }
+.fin-sum-card.expense .fin-sum-card-value { color: #DE1110; }
+.fin-sum-card.net.loss .fin-sum-card-value { color: #DE1110; }
+
+.fin-sum-card-foot {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-top: 2px;
+}
+
+.fin-sum-trend {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.fin-sum-trend.good { color: #047857; background: #ecfdf5; }
+.fin-sum-trend.bad { color: #b91c1c; background: #fef2f2; }
+.fin-sum-trend.neutral { color: #1d4ed8; background: #eff6ff; }
+
+/* Panels */
+.fin-sum-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.fin-sum-panel {
+  border: 1px solid #f1f5f9;
+  border-radius: 12px;
+  padding: 14px 16px;
+  background: #fbfcfe;
+  min-width: 0;
+}
+
+.fin-sum-panel-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #021861;
+  margin-bottom: 12px;
+}
+
+.fin-sum-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.fin-sum-legend .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.fin-sum-legend .dot.income, .fin-sum-bar.income { background: #10b981; }
+.fin-sum-legend .dot.expense, .fin-sum-bar.expense { background: #f43f5e; }
+
+.fin-sum-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 170px;
+}
+
+.fin-sum-chart-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.fin-sum-chart-bars {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.fin-sum-bar {
+  width: 40%;
+  max-width: 16px;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.3s ease;
+}
+
+.fin-sum-chart-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.fin-sum-chart-net {
+  font-size: 10px;
+  color: #94a3b8;
+  min-height: 13px;
+}
+
+.fin-sum-cats,
+.fin-sum-recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fin-sum-cat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  margin-bottom: 4px;
+}
+
+.fin-sum-cat-name {
+  color: #334155;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fin-sum-cat-amt { color: #DE1110; font-weight: 700; white-space: nowrap; }
+
+.fin-sum-cat-track {
+  height: 6px;
+  background: #f1f5f9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fin-sum-cat-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #fb7185, #e11d48);
+  border-radius: 999px;
+}
+
+.fin-sum-recent li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fin-sum-recent-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fin-sum-recent-icon.income { background: rgba(16, 185, 129, 0.12); color: #059669; }
+.fin-sum-recent-icon.expense { background: rgba(222, 17, 16, 0.1); color: #DE1110; }
+
+.fin-sum-recent-main { flex: 1; min-width: 0; }
+
+.fin-sum-recent-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #021861;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fin-sum-recent-meta {
+  font-size: 11.5px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fin-sum-recent-amt { font-size: 13px; font-weight: 800; white-space: nowrap; }
+.fin-sum-recent-amt.income { color: #059669; }
+.fin-sum-recent-amt.expense { color: #DE1110; }
+
+.fin-sum-empty {
+  font-size: 13px;
+  color: #94a3b8;
+  text-align: center;
+  padding: 24px 0;
+}
+
+@media (max-width: 576px) {
+  .fin-sum { padding: 14px; }
+  .fin-sum-card-value { font-size: 1.15rem; }
+}

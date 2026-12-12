@@ -5,6 +5,7 @@ import io.micronaut.serde.annotation.Serdeable;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 @Serdeable
 @Introspected
@@ -16,7 +17,10 @@ public record GetUserRoleUCResponse(
         Integer roleOrder,
         List<PermissionResponse> permissions,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        Long userCount,       // users currently assigned to this role
+        Boolean editable,     // whether the caller may edit/delete/(de)activate it
+        String lockReason     // why not, when editable is false
 ) implements UCResponse {
 
     @Serdeable
@@ -24,6 +28,8 @@ public record GetUserRoleUCResponse(
     public record PermissionResponse(
             Integer id,
             String module,
-            List<String> permissions
+            String moduleDisplayName,
+            List<String> permissions,
+            Map<String, String> permissionDisplayNames
     ) {}
 }

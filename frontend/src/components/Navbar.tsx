@@ -9,6 +9,40 @@ import {
   markAllNotificationsAsRead,
   AppNotification,
 } from '@/services/notificationService';
+import {
+  getNotificationSoundSettings,
+  saveNotificationSoundSettings,
+  playNotificationSound,
+  installAudioUnlockListeners,
+  NOTIFICATION_SOUND_EVENT,
+  NotificationSoundSettings,
+} from '@/utils/notificationSound';
+
+const ALERTED_NOTIFS_SESSION_KEY = 'khatabook_alerted_notif_ids';
+
+const getAlertedNotifScopeKey = (): string => {
+  const activeId = localStorage.getItem('selectedKhataBookId') || 'default';
+  return `${ALERTED_NOTIFS_SESSION_KEY}_${activeId}`;
+};
+
+const getAlertedNotifIds = (): Set<string> => {
+  try {
+    const raw = sessionStorage.getItem(getAlertedNotifScopeKey());
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const saveAlertedNotifIds = (ids: string[]): void => {
+  try {
+    sessionStorage.setItem(getAlertedNotifScopeKey(), JSON.stringify(ids));
+  } catch {
+    // Ignore sessionStorage quota issues
+  }
+};
 import '../styles/NotificationDropdown.css';
 import '../styles/Navbar.css';
 
@@ -47,6 +81,9 @@ const Navbar: React.FC = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [notifFilter, setNotifFilter] = useState<'ALL' | 'LOW_STOCK' | 'LOAN_EMI'>('ALL');
   const [isRefreshingNotifs, setIsRefreshingNotifs] = useState(false);
+  const [soundSettings, setSoundSettings] = useState<NotificationSoundSettings>(() =>
+    getNotificationSoundSettings()
+  );
 
   const dropdownRef = useRef<HTMLDivElement>(null);
   const notifDropdownRef = useRef<HTMLDivElement>(null);
@@ -54,11 +91,35 @@ const Navbar: React.FC = () => {
   const { settings } = useAppSettings();
   const navigate = useNavigate();
 
+  // Keep notification sound preferences in sync with App Setting changes
+  useEffect(() => {
+    installAudioUnlockListeners();
+    const syncSoundSettings = () => {
+      setSoundSettings(getNotificationSoundSettings());
+    };
+    window.addEventListener(NOTIFICATION_SOUND_EVENT, syncSoundSettings);
+    window.addEventListener('storage', syncSoundSettings);
+    return () => {
+      window.removeEventListener(NOTIFICATION_SOUND_EVENT, syncSoundSettings);
+      window.removeEventListener('storage', syncSoundSettings);
+    };
+  }, []);
+
   // Load live notifications for currently logged-in member
   const loadNotifications = useCallback(async () => {
     setIsRefreshingNotifs(true);
     try {
       const notifsData = await fetchAllAppNotifications();
+      const currentUnreadIds = notifsData.filter((n) => !n.read).map((n) => n.id);
+      const alertedIds = getAlertedNotifIds();
+      const hasUnalertedUnread = currentUnreadIds.some((id) => !alertedIds.has(id));
+
+      if (hasUnalertedUnread && getNotificationSoundSettings().enabled) {
+        void playNotificationSound({ queueIfBlocked: true });
+      }
+      // Keep only currently unread IDs in session alerted state
+      saveAlertedNotifIds(currentUnreadIds);
+
       setNotifications(notifsData);
     } catch (err) {
       console.error('Failed to load notifications in Navbar:', err);
@@ -66,6 +127,15 @@ const Navbar: React.FC = () => {
       setIsRefreshingNotifs(false);
     }
   }, []);
+
+  const handleToggleNotifSound = () => {
+    const nextEnabled = !soundSettings.enabled;
+    const updated = saveNotificationSoundSettings({ enabled: nextEnabled });
+    setSoundSettings(updated);
+    if (nextEnabled) {
+      void playNotificationSound({ enabled: true });
+    }
+  };
 
   useEffect(() => {
     loadNotifications();
@@ -138,6 +208,8 @@ const Navbar: React.FC = () => {
     setNotifications((prev) =>
       prev.map((item) => (item.id === notif.id ? { ...item, read: true } : item))
     );
+    const remainingAlerted = Array.from(getAlertedNotifIds()).filter((id) => id !== notif.id);
+    saveAlertedNotifIds(remainingAlerted);
     setIsNotifOpen(false);
     if (notif.link) {
       navigate(notif.link);
@@ -146,6 +218,7 @@ const Navbar: React.FC = () => {
 
   const handleMarkAllRead = () => {
     markAllNotificationsAsRead(notifications, currentMemberId);
+    saveAlertedNotifIds([]);
     setNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
   };
 
@@ -272,6 +345,29 @@ const Navbar: React.FC = () => {
                 </div>
 
                 <div className="notif-header-actions">
+                  <button
+                    type="button"
+                    className={`notif-action-btn notif-sound-btn ${
+                      soundSettings.enabled ? 'sound-on' : 'sound-off'
+                    }`}
+                    onClick={handleToggleNotifSound}
+                    title={
+                      soundSettings.enabled
+                        ? 'Mute notification sound'
+                        : 'Enable notification sound'
+                    }
+                    aria-label={
+                      soundSettings.enabled
+                        ? 'Mute notification sound'
+                        : 'Enable notification sound'
+                    }
+                  >
+                    <i
+                      className={`bi ${
+                        soundSettings.enabled ? 'bi-volume-up-fill' : 'bi-volume-mute-fill'
+                      }`}
+                    />
+                  </button>
                   {unreadCount > 0 && (
                     <button
                       type="button"
@@ -380,12 +476,10 @@ const Navbar: React.FC = () => {
                   className="notif-footer-link"
                   onClick={() => {
                     setIsNotifOpen(false);
-                    if (notifFilter === 'LOW_STOCK') navigate('/inventory/items');
-                    else if (notifFilter === 'LOAN_EMI') navigate('/others/loan');
-                    else navigate('/dashboard');
+                    navigate('/app-settings?category=notifications');
                   }}
                 >
-                  <i className="bi bi-arrow-right-circle" /> Go to Module
+                  <i className="bi bi-gear" /> Go to Setting
                 </button>
               </div>
             </div>

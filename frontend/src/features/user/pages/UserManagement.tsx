@@ -1,31 +1,37 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import ReactDOM from 'react-dom';
-import { Sidebar } from '@/components/Sidebar';
+import {
+    ListPageLayout,
+    ListToolbar,
+    ListStats,
+    ListError,
+    ListLoading,
+    ListEmpty,
+    ListContainer,
+    ListCard,
+    ListAvatar,
+    ListBadge,
+    ListCardButton,
+    ListAddButton,
+} from '@/components/list/ListPage';
 import { User, fetchUsers, addUser, deleteUser, AddUserRequest } from '../../services/userService';
 import { fetchRoles, Role } from '@/features/services/permissionService';
 import { getAllOrganization, GetAllMember } from '@/features/services/organizationService';
 import ViewUserModal from '../components/ViewUserModal';
+import { getRelativeTime } from '@/utils/relativeTime';
 import { toast } from 'react-toastify';
+import {
+    FormModal,
+    FormSection,
+    FormGrid,
+    FormField,
+    FormCheck,
+    FormAlert,
+    FormButton,
+    FormActions,
+    fieldClass,
+} from '@/components/form/FormPage';
+// Still needed by ViewUserModal (modal-overlay / modal-content / view-* classes)
 import '@/styles/UserManagement.css';
-
-interface UserModalProps {
-    isOpen: boolean;
-    onClose: () => void;
-    children: React.ReactNode;
-}
-
-const UserModal: React.FC<UserModalProps> = ({ isOpen, onClose, children }) => {
-    if (!isOpen) return null;
-
-    return ReactDOM.createPortal(
-        <div className="modal-overlay" onClick={onClose}>
-            <div className="modal-content large" onClick={(e) => e.stopPropagation()}>
-                {children}
-            </div>
-        </div>,
-        document.body
-    );
-};
 
 export const UserManagement: React.FC = () => {
     const [users, setUsers] = useState<User[]>([]);
@@ -247,280 +253,168 @@ export const UserManagement: React.FC = () => {
             });
     }, [users, statusFilter, searchQuery, sortBy]);
 
+    const resetFilters = () => {
+        setStatusFilter('');
+        setSearchQuery('');
+        setSelectedOrgFilter('');
+    };
+
+    const toggleStatusFilter = (value: 'ACTIVE' | 'INACTIVE') =>
+        setStatusFilter((prev) => (prev === value ? '' : value));
+
     return (
-        <div className="um-page-wrapper">
-            <Sidebar />
-            <div className="um-container">
-                {error && (
-                    <div className="user-error-banner">
-                        <span>{error}</span>
-                        <button type="button" className="user-error-close" onClick={() => setError('')}>
-                            &times;
-                        </button>
-                    </div>
-                )}
+        <ListPageLayout>
+            <ListToolbar
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search user by name, email, phone, role..."
+                selects={[
+                    {
+                        kind: 'filter',
+                        value: statusFilter,
+                        onChange: setStatusFilter,
+                        title: 'Filter users by status',
+                        options: [
+                            { value: '', label: `All Status (${users.length})` },
+                            { value: 'ACTIVE', label: `Active (${activeUsersCount})` },
+                            { value: 'INACTIVE', label: `Inactive (${inactiveUsersCount})` },
+                        ],
+                    },
+                    ...(organizations.length > 0
+                        ? [
+                              {
+                                  kind: 'filter' as const,
+                                  value: selectedOrgFilter === '' ? '' : String(selectedOrgFilter),
+                                  onChange: (v: string) => setSelectedOrgFilter(v ? Number(v) : ''),
+                                  title: 'Filter users by organization',
+                                  options: [
+                                      { value: '', label: `All Orgs (${organizations.length})` },
+                                      ...organizations.map((org) => ({
+                                          value: String(org.id),
+                                          label: org.organizationName,
+                                      })),
+                                  ],
+                              },
+                          ]
+                        : []),
+                    {
+                        kind: 'sort',
+                        value: sortBy,
+                        onChange: setSortBy,
+                        title: 'Sort users',
+                        options: [
+                            { value: 'name_asc', label: 'Name (A-Z)' },
+                            { value: 'name_desc', label: 'Name (Z-A)' },
+                            { value: 'active_first', label: 'Active First' },
+                            { value: 'newest', label: 'Newest' },
+                        ],
+                    },
+                ]}
+            />
 
-                <div className="user-management-card">
-                    {/* Summary Section (Matching Staff, Rental, Loan & Organization UI) */}
-                    <div className="user-summary-container">
-                        <div
-                            className={`user-summary-box active ${statusFilter === 'ACTIVE' ? 'active-filter' : ''}`}
-                            onClick={() => setStatusFilter((prev) => (prev === 'ACTIVE' ? '' : 'ACTIVE'))}
-                            title="Click to filter active accounts"
-                        >
-                            <div className="user-summary-title-row">
-                                <span className="user-summary-title">Active Accounts</span>
-                                {statusFilter === 'ACTIVE' && <span className="user-summary-active-pill">Filtered</span>}
-                            </div>
-                            <span className="user-summary-value">{activeUsersCount}</span>
-                            <span className="user-summary-count-sub">Ready to sign in</span>
-                        </div>
+            <ListStats
+                items={[
+                    {
+                        label: 'Active Accounts',
+                        value: activeUsersCount,
+                        icon: 'bi-person-check',
+                        tone: 'green',
+                        sub: 'Ready to sign in',
+                        onClick: () => toggleStatusFilter('ACTIVE'),
+                        active: statusFilter === 'ACTIVE',
+                        title: 'Click to filter active accounts',
+                    },
+                    {
+                        label: 'Inactive Accounts',
+                        value: inactiveUsersCount,
+                        icon: 'bi-person-x',
+                        tone: 'red',
+                        sub: 'Disabled or pending',
+                        onClick: () => toggleStatusFilter('INACTIVE'),
+                        active: statusFilter === 'INACTIVE',
+                        title: 'Click to filter inactive accounts',
+                    },
+                    {
+                        label: 'Total Users',
+                        value: users.length,
+                        icon: 'bi-people-fill',
+                        tone: 'blue',
+                        sub: `${organizations.length} organization(s)`,
+                        onClick: resetFilters,
+                        title: 'Click to reset filters and view all users',
+                    },
+                ]}
+            />
 
-                        <div
-                            className={`user-summary-box inactive ${statusFilter === 'INACTIVE' ? 'active-filter' : ''}`}
-                            onClick={() => setStatusFilter((prev) => (prev === 'INACTIVE' ? '' : 'INACTIVE'))}
-                            title="Click to filter inactive accounts"
-                        >
-                            <div className="user-summary-title-row">
-                                <span className="user-summary-title">Inactive Accounts</span>
-                                {statusFilter === 'INACTIVE' && <span className="user-summary-active-pill">Filtered</span>}
-                            </div>
-                            <span className="user-summary-value">{inactiveUsersCount}</span>
-                            <span className="user-summary-count-sub">Disabled or pending</span>
-                        </div>
+            <ListError message={error} onDismiss={() => setError('')} />
 
-                        <div
-                            className="user-summary-box total"
-                            onClick={() => {
-                                setStatusFilter('');
-                                setSearchQuery('');
-                                setSelectedOrgFilter('');
-                            }}
-                            title="Click to reset filters and view all users"
-                        >
-                            <div className="user-summary-title-row">
-                                <span className="user-summary-title">Total Users</span>
-                            </div>
-                            <span className="user-summary-value">{users.length}</span>
-                            <span className="user-summary-count-sub">{organizations.length} organization(s)</span>
-                        </div>
-                    </div>
-
-                    {/* Toolbar (Identical Fluid Layout to Staff, Rental, Loan & Organization) */}
-                    <div className="user-toolbar">
-                        <button
-                            type="button"
-                            className="user-toolbar-btn user-all-btn"
-                            onClick={() => {
-                                setStatusFilter('');
-                                setSearchQuery('');
-                                setSelectedOrgFilter('');
-                            }}
-                            title="Click to reset filters and view all users"
-                        >
-                            <i className="bi bi-people-fill" />
-                            Users ({users.length})
-                        </button>
-
-                        {/* Integrated Search + Sort */}
-                        <div className="user-toolbar-search">
-                            <div className="user-toolbar-search-input-wrap">
-                                <i className="bi bi-search user-search-icon" />
-                                <input
-                                    type="text"
-                                    placeholder="Search user by name, email, phone, role..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                />
-                                {searchQuery && (
-                                    <button
-                                        type="button"
-                                        className="clear-btn"
-                                        onClick={() => setSearchQuery('')}
-                                        title="Clear search"
-                                    >
-                                        <i className="bi bi-x-circle-fill" />
-                                    </button>
-                                )}
-                            </div>
-
-                            <div className="user-toolbar-search-selects-wrap">
-                                <i className="bi bi-sort-down user-search-sort-icon" />
-                                <select
-                                    value={sortBy}
-                                    onChange={(e) => setSortBy(e.target.value)}
-                                    title="Sort users"
-                                >
-                                    <option value="name_asc">A-Z</option>
-                                    <option value="name_desc">Z-A</option>
-                                    <option value="active_first">Active</option>
-                                    <option value="newest">Newest</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        {/* Status Filter */}
-                        <div className="user-toolbar-filter-group">
-                            <div className="user-toolbar-select-wrap">
-                                <i className="bi bi-funnel" />
-                                <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                                    <option value="">All Status</option>
-                                    <option value="ACTIVE">Active ({activeUsersCount})</option>
-                                    <option value="INACTIVE">Inactive ({inactiveUsersCount})</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        {/* Organization Filter (when available) */}
-                        {organizations.length > 0 && (
-                            <div className="user-toolbar-filter-group">
-                                <div className="user-toolbar-select-wrap">
-                                    <i className="bi bi-building" />
-                                    <select
-                                        value={selectedOrgFilter}
-                                        onChange={(e) =>
-                                            setSelectedOrgFilter(e.target.value ? Number(e.target.value) : '')
-                                        }
-                                        title="Filter users by organization"
-                                    >
-                                        <option value="">All Orgs ({organizations.length})</option>
-                                        {organizations.map((org) => (
-                                            <option key={org.id} value={org.id}>
-                                                {org.organizationName}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="user-toolbar-info">
-                            <div className="user-orgs-highlight" title={`${organizations.length} Organizations`}>
-                                <i className="bi bi-building-check" />
-                                <span className="user-toolbar-info-text">
-                                    <span className="user-toolbar-info-label">Orgs: </span>
-                                    <strong className="user-toolbar-info-value">{organizations.length}</strong>
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Compact User List Cards */}
-                {loading ? (
-                    <div className="user-management-loading">
-                        <i className="bi bi-arrow-clockwise spin me-2" />
-                        Loading user directory...
-                    </div>
-                ) : filteredUsers.length === 0 ? (
-                    <div className="user-management-empty">
-                        <i className="bi bi-people me-2" />
-                        No users found for this selection. Click <strong>+ Add User</strong> to enroll a user.
-                    </div>
-                ) : (
-                    filteredUsers.map((u) => {
+            {loading ? (
+                <ListLoading label="Loading user directory..." />
+            ) : filteredUsers.length === 0 ? (
+                <ListEmpty
+                    icon="👥"
+                    title="No Users Found"
+                    message='No users found for this selection. Click "+ Add User" to enroll a user.'
+                />
+            ) : (
+                <ListContainer>
+                    {filteredUsers.map((u) => {
                         const displayName = u.userName || (u as any).fullName || 'User';
-                        const firstLetter = displayName.charAt(0).toUpperCase();
                         const memberName = getMemberName(u.memberId);
                         const uid = u.id || u.userId;
 
                         return (
-                            <div
-                                className="user-management-item-card"
+                            <ListCard
                                 key={uid}
                                 onClick={() => handleOpenViewModal(u)}
-                                title="Click to view user details"
-                            >
-                                <div className="user-management-item-header">
-                                    {/* Left: Avatar + User Details */}
-                                    <div className="user-management-item-info">
-                                        <div className="user-management-avatar">{firstLetter}</div>
-                                        <div className="user-management-item-details">
-                                            <div className="user-management-name-row">
-                                                <span className="user-management-item-name">{displayName}</span>
-                                                <span className="user-id-chip">#{uid}</span>
-                                                {memberName && (
-                                                    <span className="user-org-chip">
-                                                        <i className="bi bi-building" /> {memberName}
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className="user-management-item-meta">
-                                                <i className="bi bi-envelope" />
-                                                <span className="user-meta-truncate">{u.email}</span>
-                                                <span className="user-meta-sep">•</span>
-                                                <i className="bi bi-telephone" />
-                                                <span>{u.phoneNumber || 'N/A'}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Right: Parallel Stacked Boxes (Role / Status / Edit & Delete Actions) */}
-                                    <div className="user-item-right">
-                                        <div className="user-metrics-group">
-                                            <div className="user-metric-box role-box">
-                                                <span className="user-metric-label">Role:</span>
-                                                <span className="user-metric-value role">{u.role}</span>
-                                            </div>
-
-                                            <div
-                                                className={`user-metric-box ${
-                                                    u.isActive ? 'active-box' : 'inactive-box'
-                                                }`}
-                                            >
-                                                <span className="user-metric-label">Status:</span>
-                                                <span
-                                                    className={`user-metric-value ${
-                                                        u.isActive ? 'active' : 'inactive'
-                                                    }`}
-                                                >
-                                                    {u.isActive ? 'ACTIVE' : 'INACTIVE'}
-                                                </span>
-                                            </div>
-
-                                            <div
-                                                className="user-metric-box actions-box"
-                                                onClick={(e) => e.stopPropagation()}
-                                            >
-                                                <span className="user-metric-label">Actions:</span>
-                                                <div className="user-inline-actions">
-                                                    <button
-                                                        type="button"
-                                                        className="user-inline-btn edit"
-                                                        onClick={() => handleOpenEditModal(u)}
-                                                        title="Edit user"
-                                                    >
-                                                        Edit
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className="user-inline-btn delete"
-                                                        onClick={() => handleDeleteUser(uid, displayName)}
-                                                        title="Delete user"
-                                                    >
-                                                        Delete
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                                tooltip="Click to view user details"
+                                avatar={<ListAvatar name={displayName} />}
+                                title={displayName}
+                                idBadge={uid}
+                                badges={
+                                    <>
+                                        <ListBadge tone={u.isActive ? 'green' : 'slate'}>
+                                            {u.isActive ? 'ACTIVE' : 'INACTIVE'}
+                                        </ListBadge>
+                                        {memberName && (
+                                            <ListBadge tone="blue" title="Organization">
+                                                <i className="bi bi-building" /> {memberName}
+                                            </ListBadge>
+                                        )}
+                                    </>
+                                }
+                                meta={[
+                                    { icon: 'bi-envelope', text: u.email || 'N/A' },
+                                    { icon: 'bi-telephone', text: u.phoneNumber || 'N/A' },
+                                    { icon: 'bi-person-badge', text: `Role: ${u.role || 'N/A'}` },
+                                    {
+                                        icon: 'bi-clock',
+                                        text: getRelativeTime(u.updatedAt || u.createdAt, 'Recently'),
+                                    },
+                                ]}
+                                actions={
+                                    <>
+                                        <ListCardButton
+                                            label="Edit"
+                                            variant="edit"
+                                            onClick={() => handleOpenEditModal(u)}
+                                            title="Edit user"
+                                        />
+                                        <ListCardButton
+                                            label="Delete"
+                                            variant="delete"
+                                            onClick={() => void handleDeleteUser(uid, displayName)}
+                                            title="Delete user"
+                                        />
+                                    </>
+                                }
+                            />
                         );
-                    })
-                )}
-            </div>
+                    })}
+                </ListContainer>
+            )}
 
-            {/* Sticky Bottom-Right Add User Button */}
-            <button
-                type="button"
-                className="user-add-sticky-button"
-                onClick={handleOpenAddModal}
-                title="Add New User"
-            >
-                <span style={{ fontSize: '18px', fontWeight: 'bold', lineHeight: 1 }}>+</span>
-                <span>Add User</span>
-            </button>
+            <ListAddButton label="Add User" onClick={handleOpenAddModal} title="Add New User" />
 
             {/* View Details Modal */}
             <ViewUserModal
@@ -530,73 +424,59 @@ export const UserManagement: React.FC = () => {
             />
 
             {/* Add / Edit User Modal */}
-            <UserModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)}>
-                <div className="modal-header">
-                    <div>
-                        <h3 className="modal-title">{editingUserId ? 'Edit User' : 'Create New User'}</h3>
-                        <p className="modal-subtitle">
-                            Provide account details, set security credentials, and associate with member organization
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        className="form-close-btn"
-                        onClick={() => setIsModalOpen(false)}
-                        aria-label="Close"
-                        title="Close"
-                    >
-                        <i className="bi bi-x-lg" />
-                    </button>
-                </div>
+            <FormModal
+                isOpen={isModalOpen}
+                onClose={() => {
+                    if (!submitting) setIsModalOpen(false);
+                }}
+                closeOnBackdrop={!submitting}
+                width="md"
+                icon={editingUserId ? 'bi-person-gear' : 'bi-person-plus'}
+                title={editingUserId ? 'Edit User' : 'Create New User'}
+                subtitle="Provide account details, set security credentials, and associate with member organization"
+            >
+                <form onSubmit={handleSubmitUser}>
+                    <FormAlert type="error" onDismiss={() => setError('')}>
+                        {error}
+                    </FormAlert>
 
-                <form onSubmit={handleSubmitUser} className="modal-form-wrapper">
-                    <div className="modal-body custom-scroll">
-                        <div className="form-section">
-                            <div className="form-group">
-                                <label className="form-label">
-                                    Username <span className="required-star">*</span>
-                                </label>
+                    <FormSection title="Account Details" icon="bi-person-vcard">
+                        <FormGrid>
+                            <FormField label="Username" icon="bi-person" required>
                                 <input
                                     type="text"
-                                    className="form-input"
+                                    className={fieldClass.input}
                                     placeholder="e.g. Suman Dhungana"
                                     value={userName}
                                     onChange={(e) => setUserName(e.target.value)}
                                     required
                                 />
-                            </div>
+                            </FormField>
 
-                            <div className="form-group">
-                                <label className="form-label">
-                                    Email Address <span className="required-star">*</span>
-                                </label>
+                            <FormField label="Email Address" icon="bi-envelope" required>
                                 <input
                                     type="email"
-                                    className="form-input"
+                                    className={fieldClass.input}
                                     placeholder="e.g. suman@example.com"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     required
                                 />
-                            </div>
+                            </FormField>
 
-                            <div className="form-group">
-                                <label className="form-label">Phone Number</label>
+                            <FormField label="Phone Number" icon="bi-telephone">
                                 <input
                                     type="text"
-                                    className="form-input"
+                                    className={fieldClass.input}
                                     placeholder="e.g. 9869047520"
                                     value={phoneNumber}
                                     onChange={(e) => setPhoneNumber(e.target.value)}
                                 />
-                            </div>
+                            </FormField>
 
-                            <div className="form-group">
-                                <label className="form-label">
-                                    Assign Role <span className="required-star">*</span>
-                                </label>
+                            <FormField label="Assign Role" icon="bi-person-badge" required>
                                 <select
-                                    className="form-input"
+                                    className={fieldClass.select}
                                     value={roleId}
                                     onChange={(e) => setRoleId(e.target.value)}
                                     required
@@ -610,154 +490,113 @@ export const UserManagement: React.FC = () => {
                                         </option>
                                     ))}
                                 </select>
-                            </div>
+                            </FormField>
 
-                            <div className="form-group">
-                                <label className="form-label">Account Status</label>
-                                <select
-                                    className="form-input"
-                                    value={status ? 'ACTIVE' : 'INACTIVE'}
-                                    onChange={(e) => setStatus(e.target.value === 'ACTIVE')}
-                                >
-                                    <option value="ACTIVE">ACTIVE</option>
-                                    <option value="INACTIVE">INACTIVE</option>
-                                </select>
-                            </div>
+                            <FormField label="Account Status" icon="bi-toggle-on" span="full">
+                                <FormCheck
+                                    id="user-account-active"
+                                    checked={status}
+                                    onChange={setStatus}
+                                    label={status ? 'ACTIVE' : 'INACTIVE'}
+                                    description="Only active accounts can sign in"
+                                />
+                            </FormField>
+                        </FormGrid>
+                    </FormSection>
 
-                            <div className="expandable-card">
-                                <div
-                                    className="expandable-card-header"
-                                    onClick={() => setIsPasswordExpanded(!isPasswordExpanded)}
-                                    role="button"
-                                    tabIndex={0}
-                                    aria-expanded={isPasswordExpanded}
-                                >
-                                    <div className="expandable-header-title">
-                                        <span className="expandable-icon">🔑</span>
-                                        <div>
-                                            <h4 className="expandable-title">Password Credentials</h4>
-                                            <p className="expandable-subtitle">
-                                                {editingUserId
-                                                    ? 'Expand to change user password'
-                                                    : 'Set login password & confirm password'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="expandable-toggle-action">
-                                        <span className="expandable-badge">
-                                            {isPasswordExpanded ? 'Collapse' : 'Expand Form'}
-                                        </span>
-                                        <i
-                                            className={`bi ${
-                                                isPasswordExpanded ? 'bi-chevron-up' : 'bi-chevron-down'
-                                            }`}
+                    <FormSection
+                        title="Password Credentials"
+                        icon="bi-key"
+                        description={
+                            editingUserId ? 'Expand to change user password' : 'Set login password & confirm password'
+                        }
+                        actions={
+                            <FormButton
+                                variant="light"
+                                size="sm"
+                                icon={isPasswordExpanded ? 'bi-chevron-up' : 'bi-chevron-down'}
+                                onClick={() => setIsPasswordExpanded(!isPasswordExpanded)}
+                                aria-expanded={isPasswordExpanded}
+                            >
+                                {isPasswordExpanded ? 'Collapse' : 'Expand Form'}
+                            </FormButton>
+                        }
+                    >
+                        {isPasswordExpanded && (
+                            <FormGrid>
+                                <FormField label="Password" icon="bi-lock" required={!editingUserId}>
+                                    <div className="fp-input-group">
+                                        <input
+                                            type={showPassword ? 'text' : 'password'}
+                                            className={fieldClass.input}
+                                            placeholder="Enter password (minimum 6 characters)"
+                                            value={password}
+                                            onChange={(e) => setPassword(e.target.value)}
+                                            required={!editingUserId}
+                                            minLength={6}
                                         />
+                                        <button
+                                            type="button"
+                                            className="fp-addon"
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                        >
+                                            <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+                                        </button>
                                     </div>
-                                </div>
+                                </FormField>
 
-                                {isPasswordExpanded && (
-                                    <div className="expandable-card-body">
-                                        <div className="form-group">
-                                            <label className="form-label">
-                                                Password {!editingUserId && <span className="required-star">*</span>}
-                                            </label>
-                                            <div className="password-input-wrapper">
-                                                <input
-                                                    type={showPassword ? 'text' : 'password'}
-                                                    className="form-input"
-                                                    placeholder="Enter password (minimum 6 characters)"
-                                                    value={password}
-                                                    onChange={(e) => setPassword(e.target.value)}
-                                                    required={!editingUserId}
-                                                    minLength={6}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    className="password-toggle-btn"
-                                                    onClick={() => setShowPassword(!showPassword)}
-                                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                                >
-                                                    <i className={`bi ${showPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div className="form-group">
-                                            <label className="form-label">
-                                                Confirm Password{' '}
-                                                {!editingUserId && <span className="required-star">*</span>}
-                                            </label>
-                                            <div className="password-input-wrapper">
-                                                <input
-                                                    type={showConfirmPassword ? 'text' : 'password'}
-                                                    className="form-input"
-                                                    placeholder="Re-enter password to confirm"
-                                                    value={confirmPassword}
-                                                    onChange={(e) => setConfirmPassword(e.target.value)}
-                                                    required={!editingUserId || password.length > 0}
-                                                    minLength={6}
-                                                />
-                                                <button
-                                                    type="button"
-                                                    className="password-toggle-btn"
-                                                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                                                    aria-label={
-                                                        showConfirmPassword
-                                                            ? 'Hide confirm password'
-                                                            : 'Show confirm password'
-                                                    }
-                                                >
-                                                    <i
-                                                        className={`bi ${
-                                                            showConfirmPassword ? 'bi-eye-slash' : 'bi-eye'
-                                                        }`}
-                                                    />
-                                                </button>
-                                            </div>
-
-                                            {confirmPassword && (
-                                                <div
-                                                    className={`password-match-indicator ${
-                                                        password === confirmPassword ? 'match' : 'mismatch'
-                                                    }`}
-                                                >
-                                                    <i
-                                                        className={`bi ${
-                                                            password === confirmPassword
-                                                                ? 'bi-check-circle-fill'
-                                                                : 'bi-exclamation-circle-fill'
-                                                        }`}
-                                                    />
-                                                    <span>
-                                                        {password === confirmPassword
-                                                            ? 'Passwords match'
-                                                            : 'Passwords do not match'}
-                                                    </span>
-                                                </div>
-                                            )}
-                                        </div>
+                                <FormField
+                                    label="Confirm Password"
+                                    icon="bi-lock-fill"
+                                    required={!editingUserId}
+                                    error={
+                                        confirmPassword && password !== confirmPassword
+                                            ? 'Passwords do not match'
+                                            : undefined
+                                    }
+                                    hint={
+                                        confirmPassword && password === confirmPassword ? (
+                                            <>
+                                                <i className="bi bi-check-circle-fill" /> Passwords match
+                                            </>
+                                        ) : undefined
+                                    }
+                                >
+                                    <div className="fp-input-group">
+                                        <input
+                                            type={showConfirmPassword ? 'text' : 'password'}
+                                            className={fieldClass.input}
+                                            placeholder="Re-enter password to confirm"
+                                            value={confirmPassword}
+                                            onChange={(e) => setConfirmPassword(e.target.value)}
+                                            required={!editingUserId || password.length > 0}
+                                            minLength={6}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="fp-addon"
+                                            onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                                            aria-label={
+                                                showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                                            }
+                                        >
+                                            <i className={`bi ${showConfirmPassword ? 'bi-eye-slash' : 'bi-eye'}`} />
+                                        </button>
                                     </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+                                </FormField>
+                            </FormGrid>
+                        )}
+                    </FormSection>
 
-                    <div className="modal-footer">
-                        <button
-                            type="button"
-                            className="btn-modal-cancel"
-                            onClick={() => setIsModalOpen(false)}
-                            disabled={submitting}
-                        >
-                            Cancel
-                        </button>
-                        <button type="submit" className="btn-modal-submit" disabled={submitting}>
-                            {submitting ? 'Saving...' : editingUserId ? 'Update User' : 'Create & Save User'}
-                        </button>
-                    </div>
+                    <FormActions
+                        onCancel={() => setIsModalOpen(false)}
+                        saving={submitting}
+                        submitLabel={editingUserId ? 'Update User' : 'Create & Save User'}
+                    />
                 </form>
-            </UserModal>
-        </div>
+            </FormModal>
+        </ListPageLayout>
     );
 };
 

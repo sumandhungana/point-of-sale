@@ -39,6 +39,9 @@ const navItems: NavItem[] = [
 			{ title: 'Inventory', path: '/inventory/items', icon: '📦', permission: 'product:all' },
 			{ title: 'Sales', path: '/bills/sales', icon: '💰', permission: 'salesBill:all' },
 			{ title: 'Purchase', path: '/bills/purchase', icon: '🛒', permission: 'purchaseBill:all' },
+			{ title: 'Income', path: '/bills/income', icon: '💵', permission: 'income:list' },
+			{ title: 'Expenses', path: '/bills/expenses', icon: '🧾', permission: 'expense:list' },
+			{ title: 'Cashbook', path: '/bills/cashbook', icon: '📒', permission: 'cashbook:list' },
 		],
 	},
 	{
@@ -82,7 +85,7 @@ const navItems: NavItem[] = [
 			// { title: 'Organization Subscription', path: '/settings/organization-subscription', icon: '💳', roleOrder: 1 },
 			{ title: 'User', path:'/user-management', icon: '👤', module: 'user'},
 			// { title: 'Backup', path: '/settings/backup', icon: '💾' },
-			// { title: 'Recycle Bin', path: '/settings/recycle-bin', icon: '🗑️' },
+			{ title: 'Recycle Bin', path: '/settings/recycle-bin', icon: '🗑️' },
 			{ title: 'Role & Permission', path: '/role', icon: '🔒', module: 'roleAndPermissions' },
 			{ title: 'App Setting', path: '/app-settings', icon: '⚙️', module: 'appSettings' },
 			// { title: 'Bills & Print Selling', path: '/bills-and-print-selling', icon: '📄' },

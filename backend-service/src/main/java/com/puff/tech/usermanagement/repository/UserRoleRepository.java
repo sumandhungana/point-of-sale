@@ -32,4 +32,8 @@ public interface UserRoleRepository extends ReactorCrudRepository<UserRoleEntity
     Flux<UserRoleEntity> findByRoleOrderIn(List<Integer> roleOrders);
 
     Flux<UserRoleEntity> findByMemberIdAndRoleOrderIn(Long memberId, List<Integer> roleOrders);
+
+    // Status-only update; avoids re-cascading the permissions relation
+    @Query("UPDATE user_roles SET status = :status, updated_at = now() WHERE id = :id")
+    Mono<Long> updateStatus(Integer id, String status);
 }

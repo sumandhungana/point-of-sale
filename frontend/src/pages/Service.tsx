@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
 import Navbar from '../components/Navbar';
@@ -139,23 +139,6 @@ export const Service = () => {
       }}>
         <Navbar />
         <div className="service-container">
-          <div className="service-sales-card">
-            <div className="service-sales-section">
-              <div className="service-sales-title">
-                <i className="bi bi-graph-up me-1"></i>
-                Net Monthly Sales
-              </div>
-              <div className="service-sales-amount">${formatNumber(netMonthlySales)}</div>
-            </div>
-            <div className="service-sales-section">
-              <div className="service-sales-title">
-                <i className="bi bi-graph-up-arrow me-1"></i>
-                Gross Monthly Sales
-              </div>
-              <div className="service-sales-amount">${formatNumber(grossMonthlySales)}</div>
-            </div>
-          </div>
-
           <div className="service-search-container">
             <input
               type="text"
@@ -174,6 +157,23 @@ export const Service = () => {
               <option value="inactive">Inactive Services</option>
               <option value="popular">Most Popular</option>
             </select>
+          </div>
+
+          <div className="service-sales-card">
+            <div className="service-sales-section">
+              <div className="service-sales-title">
+                <i className="bi bi-graph-up me-1"></i>
+                Net Monthly Sales
+              </div>
+              <div className="service-sales-amount">${formatNumber(netMonthlySales)}</div>
+            </div>
+            <div className="service-sales-section">
+              <div className="service-sales-title">
+                <i className="bi bi-graph-up-arrow me-1"></i>
+                Gross Monthly Sales
+              </div>
+              <div className="service-sales-amount">${formatNumber(grossMonthlySales)}</div>
+            </div>
           </div>
 
           <div className="service-section-header">

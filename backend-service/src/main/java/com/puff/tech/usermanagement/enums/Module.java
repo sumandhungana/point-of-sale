@@ -3,32 +3,46 @@ package com.puff.tech.usermanagement.enums;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Arrays;
+
 @Getter
 @RequiredArgsConstructor
 public enum Module {
-    DASHBOARD("dashboard", "Dashboard Management"),
-    SYSTEM_METRICS("systemMetrics", "System Metrics Management"),
-    USER("user", "User Management"),
-    CUSTOMER("customer", "Customer Management"),
-    SUPPLIER("supplier", "Supplier Management"),
-    RENTAL("rental","Rental Management"),
-    OWN_KHATA_BOOK("ownKhataBook","KhataBook Management"),
-    MEMBER("member", "Member Management"),
-    STAFF_MANAGEMENT("staffManagement", "Staff Management"),
-    ORGANIZATION("organization", "Organization Management"),
-    ROLE_PERMISSION_MANAGEMENT("roleAndPermissions", "Role And Permission Management"),
-    INVENTORY_MANAGEMENT("inventory", "Inventory Management"),
-    CATEGORY_MANAGEMENT("category", "Category Management"),
-    PRODUCT_MANAGEMENT("product", "Product Management"),
-    SALES_BILL_MANAGEMENT("salesBill", "Sales Bill Management"),
-    PURCHASE_BILL_MANAGEMENT("purchaseBill", "Purchase Bill Management"),
-    LOAN_MANAGEMENT("loan", "Loan Management"),
-    STAFF_ATTENDANCE("staffAttendance", "Staff Attendance Management"),
-    APP_SETTINGS("appSettings", "App Settings Management"),
-    DEPOSIT("deposit", "Deposit management"),
+    DASHBOARD("dashboard", "Dashboard"),
+    SYSTEM_METRICS("systemMetrics", "System Metrics"),
+    USER("user", "User"),
+    CUSTOMER("customer", "Customer"),
+    SUPPLIER("supplier", "Supplier"),
+    RENTAL("rental", "Rental"),
+    OWN_KHATA_BOOK("ownKhataBook", "KhataBook"),
+    MEMBER("member", "Member"),
+    STAFF_MANAGEMENT("staffManagement", "Staff"),
+    ORGANIZATION("organization", "Organization"),
+    ROLE_PERMISSION_MANAGEMENT("roleAndPermissions", "Roles & Permissions"),
+    INVENTORY_MANAGEMENT("inventory", "Inventory"),
+    CATEGORY_MANAGEMENT("category", "Category"),
+    PRODUCT_MANAGEMENT("product", "Product"),
+    SALES_BILL_MANAGEMENT("salesBill", "Sales Bill"),
+    PURCHASE_BILL_MANAGEMENT("purchaseBill", "Purchase Bill"),
+    LOAN_MANAGEMENT("loan", "Loan"),
+    STAFF_ATTENDANCE("staffAttendance", "Staff Attendance"),
+    APP_SETTINGS("appSettings", "App Settings"),
+    DEPOSIT("deposit", "Deposit"),
+    INCOME("income", "Income"),
+    EXPENSE("expense", "Expense"),
+    CASHBOOK("cashbook", "Cashbook"),
+    RECYCLE_BIN("recycleBin", "Recycle Bin"),
     ;
 
     private final String code;
     private final String displayName;
-}
 
+    public static String getDisplayNameByCode(String code) {
+        if (code == null || code.isBlank()) return "General";
+        return Arrays.stream(values())
+                .filter(m -> m.code.equalsIgnoreCase(code.trim()))
+                .map(Module::getDisplayName)
+                .findFirst()
+                .orElse(code);
+    }
+}
